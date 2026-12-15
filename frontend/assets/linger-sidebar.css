@@ -1,0 +1,1047 @@
+/* ---------------------------------------------------------------------------
+ * Linger 侧栏「按项目分组」组头样式、会话行缩进与第二行去噪，以及会话列表的字号覆盖
+ *
+ * 单独一个文件是这个仓库的既定做法：摘掉 index.html 里那行 <link> 就是完整回滚，
+ * 不用回 AppShell 里挑行。理由与 linger-settings.css 同一条。
+ * 必须排在 style-*.css 之后加载，见 index.html。
+ *
+ * 三条硬约束：
+ *
+ * 1. 特指度。主样式那批规则一律带 [data-v-ae6d555e]，算 (0,2,0)；裸类名是
+ *    (0,1,0)，**无论加载顺序都压不过**——linger-panel.css:15-18 已经为这条栽过
+ *    一次（四列栅格静默退回两列）。组头是长在既有组件里的新元素，哪天主样式补一条
+ *    同名规则，裸类名就会静默失效；文末「会话行」「侧栏头部」两段更是直接覆盖主样式
+ *    里已有的规则。所以一律写成 `.linger-ui-sidebar__list .x` / `.linger-ui-sidebar__header .x`：
+ *    同样是 (0,2,0)，与主样式打平，赢在本文件后加载；却不用把 scopeId 抄进来
+ *    （scopeId 跟着重新打包变，见 linger-panel.css:8-9）。index.html 里 <link> 的顺序
+ *    一旦换了，那几条覆盖会静默失效。
+ *
+ * 2. 主题有 7 套，颜色全部走 --linger-ui-* 变量，一个硬编码色值都没有。
+ *    注意 --linger-ui-sidebar-bg 不在任何 .css 里，是主题链在运行时注入的
+ *    （colorTheme-*.js），所以带一层 --linger-ui-bg 兜底：粘顶的组头背景一旦解析
+ *    不出来就是透明的，会话会从它身后穿过去。
+ *
+ * 3. 列表靠留白和字重分层；主按钮、筛选选中态使用主题强调色。
+ * ------------------------------------------------------------------------- */
+
+/* Expanding a group must not move the viewport to an old descendant or change
+   title widths as the vertical scrollbar appears. Keep native wheel scrolling. */
+.linger-ui-sidebar .linger-ui-sidebar__list {
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+}
+
+/* Space is animated in flow by the explicit row hooks. Do not let Vue add
+   another FLIP transform via the base row's legacy transition:all rule. */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-row-move {
+  transition: none !important;
+}
+
+/* ── 组头 ─────────────────────────────────────────────────────────────────
+   组头与会话行是同级节点（渲染层用的是 Fragment，没有包裹 <div>），所以
+   sticky 直接贴 `.linger-ui-sidebar__list` 这个滚动容器，first-child 也数得准。
+   左右负边距把背景铺到列表那 8px 内边距上——不铺满的话，会话行会从组头两侧
+   的缝里露出来。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  margin: 2px -8px 0;
+  padding: 0 10px;
+  border: 0;
+  background: var(--linger-ui-sidebar-bg, var(--linger-ui-bg));
+  color: var(--linger-ui-text);
+  font-family: inherit;
+  /* 项目名在 fs-12 与 fs-13 之间加大半档，跟随用户字号缩放；会话标题仍为 fs-13。 */
+  font-size: calc((var(--linger-ui-fs-12) + var(--linger-ui-fs-13)) / 2);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-align: left;
+  cursor: grab;
+}
+
+/* 第一组顶上不留空。筛条下边距和列表上内边距已收掉，再留 10px 会把组头顶下去。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head:first-child {
+  margin-top: 0;
+}
+
+body.linger-ui-is-dragging .linger-ui-sidebar__list .linger-ui-sidebar__group-head,
+body.linger-ui-is-dragging .linger-ui-sidebar__list .linger-ui-sidebar__group-toggle {
+  cursor: grabbing;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head--dragging {
+  opacity: 0.45;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head--drop-top {
+  box-shadow: inset 0 2px 0 var(--linger-ui-accent);
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head--drop-bottom {
+  box-shadow: inset 0 -2px 0 var(--linger-ui-accent);
+}
+
+/* Keep the spinner inside its row so the sidebar scroll container clips it. */
+.linger-ui-sidebar [data-deleting="1"]:is([data-session-id], [data-group-key]) {
+  box-shadow: inset 3px 0 0 var(--linger-ui-accent);
+  cursor: progress;
+}
+
+.linger-ui-sidebar [data-deleting="1"]::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--linger-ui-text-muted);
+  border-top-color: var(--linger-ui-accent);
+  animation: linger-group-add-spin 0.8s linear infinite;
+  pointer-events: none;
+  /* Sticky project headers use z-index: 2. */
+  z-index: 1;
+}
+
+.linger-ui-sidebar .linger-ui-sidebar-mini [data-deleting="1"]::after {
+  right: 2px;
+  top: auto;
+  bottom: 2px;
+  width: 10px;
+  height: 10px;
+  margin: 0;
+}
+
+.linger-ui-drag-ghost-group {
+  position: fixed;
+  pointer-events: none;
+  z-index: 40;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 28px;
+  background: var(--linger-ui-sidebar-bg, var(--linger-ui-bg));
+  color: var(--linger-ui-text);
+  font-family: inherit;
+  font-size: var(--linger-ui-fs-14);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  opacity: 0.9;
+}
+
+/* linger-motion.css 那张 :focus-visible 清单里没有这个类，补一条同规格的。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-toggle:focus-visible,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-add:focus-visible,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-check:focus-visible {
+  outline: 2px solid var(--linger-ui-accent);
+  outline-offset: -2px;
+  border-radius: var(--linger-ui-radius-sm);
+}
+
+/* 批量管理时组头左侧那枚：勾上＝这一组当前列出的会话全选（折叠的也算）。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-check {
+  flex: none;
+  margin: 0;
+  cursor: pointer;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: grab;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-add {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity 0.14s var(--linger-ui-ease, ease),
+    transform 0.14s var(--linger-ui-ease, ease),
+    color 0.14s var(--linger-ui-ease, ease),
+    background 0.14s var(--linger-ui-ease, ease);
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-add:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head:hover .linger-ui-sidebar__group-add,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head:focus-within .linger-ui-sidebar__group-add {
+  opacity: 1;
+  color: var(--linger-ui-accent);
+  background: color-mix(in srgb, var(--linger-ui-accent) 12%, transparent);
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head:hover .linger-ui-sidebar__group-add:disabled,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head:focus-within .linger-ui-sidebar__group-add:disabled {
+  opacity: 0.2;
+  color: inherit;
+  background: transparent;
+  cursor: default;
+}
+
+/* 创建中：加号换成弧线，淡色圆底留着，鼠标离开也不收掉。
+   特指度对齐上面 :disabled 的 (0,5,0)，否则会被收成 0.2，看不出已经点上。
+   圆底和删除钮的悬停底同一规格，不是新卡片。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-add.linger-ui-sidebar__group-add--busy,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head:hover .linger-ui-sidebar__group-add.linger-ui-sidebar__group-add--busy,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head:focus-within .linger-ui-sidebar__group-add.linger-ui-sidebar__group-add--busy {
+  opacity: 1;
+  color: var(--linger-ui-accent);
+  background: color-mix(in srgb, var(--linger-ui-accent) 16%, transparent);
+  cursor: progress;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-add-icon {
+  display: block;
+  width: 12px;
+  height: 12px;
+  overflow: visible;
+}
+
+/* 弧画在 ::before 上，旋转只加在外层。蒙版和 conic 若跟 transform 写在同一个元素上，
+   合成层会掉回主线程，忙的时候弧会停在一帧。蒙版里的 #000 是遮罩，不是主题色。 */
+.linger-ui-sidebar .linger-ui-sidebar__group-add-spin {
+  display: block;
+  width: 14px;
+  height: 14px;
+  transform-origin: 50% 50%;
+  animation: linger-group-add-spin 0.8s linear infinite;
+}
+
+.linger-ui-sidebar .linger-ui-sidebar__group-add-spin::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from -30deg,
+    transparent 0 64%,
+    color-mix(in srgb, currentColor 46%, transparent) 84%,
+    currentColor 100%
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.2px), black calc(100% - 1.4px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.2px), black calc(100% - 1.4px));
+}
+
+/* 空列表和底栏的「新建会话」：创建中收成一枚淡色胶囊，不要被 :disabled 收成半透明。 */
+.linger-ui-sidebar .linger-ui-sidebar__empty-create:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.linger-ui-sidebar .linger-ui-sidebar__empty-create.linger-ui-sidebar__new-session--busy,
+.linger-ui-sidebar .linger-ui-sidebar__restore-btn.linger-ui-sidebar__new-session--busy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  opacity: 1;
+  color: var(--linger-ui-accent);
+  background: color-mix(in srgb, var(--linger-ui-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--linger-ui-accent) 34%, transparent);
+  cursor: progress;
+}
+
+@keyframes linger-group-add-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 删除确认挂到 body 上，不在侧栏里面。慢删除时确认钮换成这条弧，
+   颜色跟着按钮文字走。和组头那个转圈同一套动画，蒙版和 transform 分开写。 */
+/* 确认钮在编译块里，子节点换不掉，弧只能画在按钮自己的 ::before 上。
+   只用边框，不跟蒙版叠在同一个变换上。 */
+.linger-ui-session-confirm-overlay .linger-ui-btn-pri.linger-ui-session-confirm__ok--busy::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
+  animation: linger-group-add-spin 0.8s linear infinite;
+}
+
+.linger-ui-session-confirm-overlay .linger-ui-btn-sec:disabled,
+.linger-ui-session-confirm-overlay .linger-ui-modal__close:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.linger-ui-session-confirm-overlay .linger-ui-btn-pri.linger-ui-session-confirm__ok--busy:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-del {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.14s var(--linger-ui-ease, ease), background 0.14s var(--linger-ui-ease, ease), color 0.14s var(--linger-ui-ease, ease);
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head:hover .linger-ui-sidebar__group-del,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head:focus-within .linger-ui-sidebar__group-del {
+  opacity: 0.7;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-del:hover {
+  opacity: 1;
+  color: var(--linger-ui-danger);
+  background: color-mix(in srgb, var(--linger-ui-danger) 12%, transparent);
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-del:focus-visible {
+  outline: 2px solid var(--linger-ui-accent);
+  outline-offset: 1px;
+  opacity: 1;
+}
+
+/* 删除项目分组要改 sessions.json，确认之后叉号先换成弧，鼠标离开也不收掉。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-del.linger-ui-sidebar__group-del--busy,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head:hover .linger-ui-sidebar__group-del.linger-ui-sidebar__group-del--busy,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head:focus-within .linger-ui-sidebar__group-del.linger-ui-sidebar__group-del--busy {
+  opacity: 1;
+  color: var(--linger-ui-danger);
+  background: color-mix(in srgb, var(--linger-ui-danger) 12%, transparent);
+  cursor: progress;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-del--busy .linger-ui-sidebar__group-del-icon,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-del--busy .linger-ui-sidebar__group-add-spin {
+  display: none;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-del--busy::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--linger-ui-danger) 35%, transparent);
+  border-top-color: var(--linger-ui-danger);
+  animation: linger-group-add-spin 0.8s linear infinite;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-del-icon {
+  display: block;
+  width: 11px;
+  height: 11px;
+  overflow: visible;
+}
+
+
+/* ── 折叠箭头 ─────────────────────────────────────────────────────────── */
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-caret {
+  flex-shrink: 0;
+  display: block;
+  width: 12px;
+  height: 12px;
+  overflow: visible;
+  opacity: 0.55;
+  transition: transform 0.16s var(--linger-ui-ease, ease), opacity 0.16s var(--linger-ui-ease, ease);
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head:hover .linger-ui-sidebar__group-caret {
+  opacity: 1;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head--collapsed .linger-ui-sidebar__group-caret {
+  transform: rotate(-90deg);
+}
+
+/* ── 组名与计数 ───────────────────────────────────────────────────────── */
+
+/* 组名只是路径最后一段，但同名深目录并不罕见；撑满剩余宽度并省略号收尾，
+   完整路径挂在组头的 title 上。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 当前项目的组：只把组名提亮，不动整行——整行提亮会和会话标题抢视线。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head--current .linger-ui-sidebar__group-name {
+  color: var(--linger-ui-accent);
+}
+
+/* 活动会话所在组（可以不是当前工作区）。只加重组名，不动 --current 的强调色。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head--has-active .linger-ui-sidebar__group-name {
+  font-weight: 650;
+}
+
+/* 计数用等宽数字，折叠展开时不会左右抖。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-count {
+  flex-shrink: 0;
+  /* 比组名小三档（fs-11 对 fs-14）、不继承组头的 700 字重，靠 opacity 压住存在感，
+     不靠字号小到看不清。 */
+  font-size: var(--linger-ui-fs-11);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
+}
+
+/* 会话标题 fs-13；状态在下方统一到 fs-11，避免小字号叠加半透明。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__item-title {
+  font-size: var(--linger-ui-fs-13);
+}
+
+/* ── 分组缩进 ─────────────────────────────────────────────────────────────
+   组名起点在 x≈29（组头顶到列表边缘 + 10px 内边距 + 15px 箭头 + 4px 间距），
+   会话标题却在 x=18（8px 列表内边距 + 10px 行内边距）——孩子站在父级外面，
+   组名再大也读不出「组包着会话」。整行右移 12px：标题落到 x=30 与组名对齐，
+   hover / active 的底色和左竖条一起进到组名之下，箭头独占最左一档。
+
+   用 `~` 是因为组头与会话行是同级 Fragment（AppShell 里不套 <div> 的理由见那段
+   注释）。它成立的前提是 lingerBuildGroups 里 `head` 全有或全无：搜索中、全都
+   没盖过章都退化成唯一一个无头组，于是「前面有组头的行」= 「分组显示中的行」，
+   平铺态一条都不命中。哪天有人做出「有头组 + 无头组混排」，这条就会把无头组的
+   行也缩进去——到那时改成 :has() 或在渲染层打类。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head ~ .linger-ui-sidebar__item {
+  margin-left: 12px;
+}
+
+/* ── 第二行去噪 ───────────────────────────────────────────────────────────
+   第二行是「状态 + 会话 ID」。ID 是 24 字符的哈希，对人没有辨识意义，18 行叠起来
+   就是一片等宽灰字。列表隐藏 ID，悬停提示仍提供完整标识。
+   ID 另有两处常驻：行的 title 提示（sessionDisplay 的 r()：短 ID + 完整 ID）和
+   聊天区顶栏标题后面的 #短ID（linger-panel.css [linger-main-head]，.linger-ui-main 700px
+   以下收起）。搜索仍支持 ID。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__item-id-text {
+  display: none;
+}
+
+/* IDs stay in the full row tooltip; hovering never changes the text layout. */
+
+/* 主样式给状态的默认色是 --linger-ui-danger，即「离线」是红的。列表里大多数会话都在
+   离线，满屏红字等于没有信号。默认态改灰，红 / 黄 / 绿只留给「停止 / 回复中 /
+   等待回复」。三个修饰类用 :not() 明确排除而不靠加载顺序——本文件后加载，
+   同特指度的裸覆盖会把主样式里的 --replying 黄色一起盖掉。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__item-status:not(.linger-ui-sidebar__item-status--online):not(.linger-ui-sidebar__item-status--replying):not(.linger-ui-sidebar__item-status--stopped) {
+  color: var(--linger-ui-text-muted);
+}
+
+/* ── 侧栏头部 ─────────────────────────────────────────────────────────────
+   「会话 (N)」与批量管理态的「批量管理 · 已选 N」共用这两个类。跟着列表一起降一档，
+   头部标题与会话标题同号，靠 700 字重区分。 */
+.linger-ui-sidebar__header .linger-ui-sidebar__title {
+  font-size: var(--linger-ui-fs-12);
+}
+
+.linger-ui-sidebar__header .linger-ui-sidebar__count {
+  font-size: var(--linger-ui-fs-11);
+}
+
+.linger-ui-sidebar__header .linger-ui-sidebar__batch-manage:disabled {
+  color: var(--linger-ui-text-muted);
+  background: transparent;
+  cursor: default;
+  opacity: .45;
+}
+
+/* 一键折叠全部分组：叠层 + 减号 / 加号，与单组的方向箭头区分。 */
+.linger-ui-sidebar__header .linger-ui-sidebar__groups-toggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--linger-ui-text-muted);
+  cursor: pointer;
+  transition: color 160ms ease, background-color 160ms ease, transform 160ms ease;
+}
+
+.linger-ui-sidebar__header .linger-ui-sidebar__groups-toggle:hover {
+  color: var(--linger-ui-text);
+  background: var(--linger-ui-surface-hover);
+}
+
+.linger-ui-sidebar__header .linger-ui-sidebar__groups-toggle:focus-visible {
+  outline: 2px solid var(--linger-ui-accent);
+  outline-offset: -2px;
+}
+
+.linger-ui-sidebar__header .linger-ui-sidebar__groups-toggle-icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  overflow: visible;
+}
+
+/* ── 未读态 ───────────────────────────────────────────────────────────────
+   agent 答完一轮、而这条会话不是你正看着的那条时，行尾冒出一枚小对话气泡、标题加重一档。
+   状态由前端持有（`AppShell` 的 `lingerUnreadSessions`），后端只在 waitRequest
+   那一帧发 `linger:reply`。
+
+   **刻意不做整行底色**：active 行已经是 `accent 15%` 底 + 3px 左竖条
+   （style-*.css 的 `.linger-ui-sidebar__item.active`），再叠一层未读底色，「选中」与
+   「有新内容」两个语义会糊成一团。手机端伴侣那套整行淡紫底是另一回事——
+   它没有 active 行的概念。
+
+   **不做常驻动画**：perf-override.css 整份文件就是在掐常驻重绘动画（box-shadow /
+   filter 每帧重新光栅化）。下面那段弹入不在此列——只动 transform / opacity、播一次就停，
+   空闲时合成器照样能睡着；linger-motion.css 文件头那四条它都守着。 */
+
+/* 标题加重一档：主样式给的是 500，这里 600。三层选择器凑 (0,3,0)，稳过带
+   [data-v-…] 的 `.linger-ui-sidebar__item-title` (0,2,0)；字号仍吃上面那条覆盖。
+   不动颜色——active 行的标题是 accent 色，在这儿再插一手会把两种状态的配色搅在一起。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__item--unread .linger-ui-sidebar__item-title {
+  font-weight: 600;
+}
+
+/* 行尾那枚气泡的本体。18×13 是对着同一行 `.linger-ui-sidebar__item-status` 那个 10px 图标定的：
+   比图标大一点才像「标记」而不是第二个图标，又不至于把标题挤短。左下角不圆，尾巴（::before）
+   从这个角接出去。填色是 accent 实心，左上叠一颗小而亮的 on-accent 反光点（不是整片渐变，
+   是塑料玩具 / 贴纸那种一点高光）——卡通味就从这一点来；用 color-mix 兑透明而不写字面色，
+   七套主题各自兑各自的（--linger-ui-on-accent 七套都有值）。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__item-unread {
+  position: relative;
+  flex-shrink: 0;
+  width: 18px;
+  height: 13px;
+  border-radius: 7px 7px 7px 0;
+  background:
+    radial-gradient(55% 45% at 28% 22%, color-mix(in srgb, var(--linger-ui-on-accent) 55%, transparent), transparent 100%),
+    var(--linger-ui-accent);
+  /* 弹入与悬停歪头都绕尾巴根部转：气泡是从这一行「说」出来的。 */
+  transform-origin: 15% 100%;
+  animation: linger-unread-pop var(--linger-ui-dur-enter, 300ms) var(--linger-ui-ease, ease) backwards;
+  transition: transform var(--linger-ui-dur-tap, 120ms) var(--linger-ui-ease-inout, ease);
+}
+
+/* 尾巴：直角三角，直角边与本体左边缘齐，往下探 3px。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__item-unread::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -3px;
+  width: 6px;
+  height: 6px;
+  background: var(--linger-ui-accent);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+/* 气泡里的三个点——「有新消息」的通用符号。一个点 + box-shadow 复制两份。
+   静态的 box-shadow 不是 perf-override 说的那种问题：它只在动起来时才逐帧光栅化。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__item-unread::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 50%;
+  background: var(--linger-ui-on-accent);
+  transform: translate(-50%, -50%);
+  box-shadow:
+    -4.5px 0 0 var(--linger-ui-on-accent),
+    4.5px 0 0 var(--linger-ui-on-accent);
+}
+
+/* 悬停这一行：气泡歪个头。行本身在 linger-motion.css 里右移 2px，这里只管气泡。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__item:hover .linger-ui-sidebar__item-unread {
+  transform: rotate(-8deg) scale(1.08);
+}
+
+/* 弹入：过冲到 1.32 再缩到 0.88 才落定，果冻那种「弹」，不是「淡入」。只有 opacity / transform。
+   `backwards` 而不是 both——保留末帧会盖掉元素自己的 transform（悬停歪头就失灵了），
+   见 linger-motion.css「三个已知的坑」第一条。 */
+@keyframes linger-unread-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.32);
+  }
+  75% {
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 折叠态（44px 那档）头像右上角那颗点：底色是 --linger-ui-success（在线），未读时改 accent，
+   并跟着弹一下。**保持圆形**：8px 里画不出尾巴，且它兼任在线 / 回复中两态。
+
+   `:not(--replying)` 是要紧的，不是洁癖：主样式那条 `.linger-ui-mini-dot--replying[data-v-…]`
+   与本文件的两层选择器都是 (0,2,0)，本文件后加载就会**赢**掉它，于是「正在回复」的黄点
+   会被未读的紫点顶掉。而两个状态同时成立是真会发生的（用户从手机回了，桌面这边未读还没清）
+   ——那时「正在回复」更即时，该让它显示。排除掉就与加载顺序无关了。 */
+.linger-ui-sidebar-mini .linger-ui-mini-dot--unread:not(.linger-ui-mini-dot--replying) {
+  background: var(--linger-ui-accent);
+  animation: linger-unread-pop var(--linger-ui-dur-enter, 300ms) var(--linger-ui-ease, ease) backwards;
+}
+
+/* 两个关停出口，与 linger-motion.css 文末那两段同规格：系统级「减少动态效果」，
+   以及 perf-override.css 给重度卡顿留的 data-perf="max" 兜底档。 */
+@media (prefers-reduced-motion: reduce) {
+  .linger-ui-sidebar__list .linger-ui-sidebar__item-unread,
+  .linger-ui-sidebar-mini .linger-ui-mini-dot--unread:not(.linger-ui-mini-dot--replying),
+  .linger-ui-sidebar .linger-ui-sidebar__group-add-spin,
+  .linger-ui-session-confirm-overlay .linger-ui-session-confirm__ok--busy::before,
+  .linger-ui-sidebar__list .linger-ui-sidebar__group-del--busy::before,
+  .linger-ui-sidebar [data-deleting="1"]::after {
+    animation: none !important;
+    transition-duration: 1ms !important;
+  }
+
+  .linger-ui-sidebar__list .linger-ui-sidebar__item:hover .linger-ui-sidebar__item-unread,
+  .linger-ui-sidebar__list .linger-ui-sidebar__group-add:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+html[data-perf='max'] .linger-ui-sidebar__list .linger-ui-sidebar__item-unread,
+html[data-perf='max'] .linger-ui-sidebar-mini .linger-ui-mini-dot--unread:not(.linger-ui-mini-dot--replying),
+html[data-perf='max'] .linger-ui-sidebar .linger-ui-sidebar__group-add-spin,
+html[data-perf='max'] .linger-ui-session-confirm-overlay .linger-ui-session-confirm__ok--busy::before,
+html[data-perf='max'] .linger-ui-sidebar__list .linger-ui-sidebar__group-del--busy::before,
+html[data-perf='max'] .linger-ui-sidebar [data-deleting="1"]::after {
+  animation: none;
+}
+
+/* 离线仍可打开、续聊。保留标题、选中和未读的对比，只用状态文字区分。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__item--offline {
+  opacity: 1;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__item--offline:hover {
+  opacity: 1;
+}
+
+.linger-ui-sidebar__list .linger-ui-sidebar__item--offline.active {
+  opacity: 1;
+}
+
+.linger-ui-sidebar-mini .linger-ui-mini-avatar--offline {
+  opacity: 1;
+}
+
+/* ── 桌面状态过滤 ─────────────────────────────────────────────────────────
+   保持单行，窄侧栏可横向浏览。 */
+.linger-ui-sidebar__header + .linger-ui-sidebar__status-filter,
+.linger-ui-sidebar__search-bar + .linger-ui-sidebar__status-filter,
+.linger-ui-sidebar .linger-ui-sidebar__status-filter {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  position: relative;
+  isolation: isolate;
+  gap: 2px;
+  margin: 4px 10px 6px;
+  padding: 3px;
+  border-radius: 9px;
+  background: transparent;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  flex-shrink: 0;
+}
+
+.linger-ui-sidebar .linger-ui-sidebar__status-filter::-webkit-scrollbar { display: none; }
+
+/* 主样式 `.linger-ui-sidebar__list[data-v]` 是 padding:8px、(0,2,0)。
+   这里叠一层类名凑 (0,3,0)，只拿掉顶上那 8px，左右和底部留着。 */
+.linger-ui-sidebar.linger-ui-sidebar .linger-ui-sidebar__list {
+  padding-top: 0;
+}
+
+.linger-ui-sidebar .linger-ui-sidebar__status-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 5px;
+  min-width: 0;
+  min-height: 30px;
+  flex: 1 0 auto;
+  white-space: nowrap;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--linger-ui-text-muted);
+  font: inherit;
+  font-size: var(--linger-ui-fs-11);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.linger-ui-sidebar .linger-ui-sidebar__status-chip:hover:not(.linger-ui-sidebar__status-chip--on) {
+  color: var(--linger-ui-text);
+}
+
+.linger-ui-sidebar .linger-ui-sidebar__status-chip--on {
+  color: var(--linger-ui-accent);
+  font-weight: 600;
+}
+
+.linger-ui-sidebar__status-filter > .linger-filter-indicator { background: transparent; box-shadow: none; }
+.linger-ui-sidebar__status-filter > .linger-filter-indicator::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 1px;
+  margin-inline: auto;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--linger-ui-accent);
+}
+
+.linger-ui-sidebar .linger-ui-sidebar__status-chip:focus-visible {
+  outline: 2px solid var(--linger-ui-accent);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.linger-ui-sidebar .linger-ui-sidebar__status-chip-count {
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  font-weight: 500;
+  font-size: .92em;
+  opacity: 1;
+}
+
+.linger-ui-sidebar .linger-ui-sidebar__status-chip--on .linger-ui-sidebar__status-chip-count {
+  color: inherit;
+}
+
+/* Unread arrives as a focused reveal; the flex strip closes around its exit. */
+.linger-ui-sidebar .linger-ui-sidebar__status-chip--unread {
+  max-width: 160px;
+  overflow: hidden;
+  opacity: 1;
+  filter: blur(0);
+  transform: translateY(0) scale(1);
+  visibility: visible;
+  transition: max-width 320ms cubic-bezier(.16, 1, .3, 1), flex-grow 320ms cubic-bezier(.16, 1, .3, 1),
+    padding 320ms cubic-bezier(.16, 1, .3, 1), opacity 220ms ease-out,
+    transform 320ms cubic-bezier(.16, 1, .3, 1), filter 220ms ease-out, visibility 0s;
+}
+.linger-ui-sidebar .linger-ui-sidebar__status-chip--unread .linger-ui-sidebar__status-chip-count {
+  color: var(--linger-ui-accent); opacity: 1; font-weight: 600;
+}
+.linger-ui-sidebar .linger-ui-sidebar__status-chip--unread.is-empty {
+  flex-grow: 0; max-width: 0; padding-inline: 0;
+  opacity: 0; filter: blur(3px); transform: translateY(3px) scale(.9);
+  visibility: hidden; pointer-events: none;
+  transition-duration: 240ms, 240ms, 240ms, 140ms, 200ms, 140ms, 0s;
+  transition-delay: 0s, 0s, 0s, 0s, 0s, 0s, 240ms;
+}
+
+/* Primary action follows the header; recovery is in the more menu. */
+.linger-ui-sidebar .linger-ui-sidebar__primary { display: flex; gap: 6px; padding: 4px 10px 6px; flex-shrink: 0; }
+.linger-ui-sidebar.linger-ui-sidebar { container-type: inline-size; }
+/* Keep the complete resize target inside the sidebar's clipping boundary. */
+.linger-ui-sidebar .linger-ui-sidebar__resizer { right: 0; width: 6px; }
+.linger-ui-sidebar .linger-ui-sidebar__new-session {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  flex: 1; min-width: 0; min-height: 34px; padding: 6px 8px; white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--linger-ui-accent) 28%, transparent);
+  border-radius: var(--linger-ui-radius-sm); font: inherit;
+  font-size: var(--linger-ui-fs-12); font-weight: 600;
+  background: var(--linger-ui-accent-soft); color: var(--linger-ui-accent); cursor: pointer;
+}
+.linger-ui-sidebar .linger-ui-sidebar__new-session:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--linger-ui-accent) 18%, var(--linger-ui-sidebar-bg, var(--linger-ui-bg)));
+}
+.linger-ui-sidebar .linger-ui-sidebar__new-session:disabled { cursor: progress; }
+.linger-ui-sidebar .linger-ui-sidebar__locate {
+  flex: none; display: grid; place-items: center; width: 30px; min-height: 34px;
+  padding: 0; border: 0; border-radius: var(--linger-ui-radius-sm);
+  background: transparent; color: var(--linger-ui-text-muted); cursor: pointer;
+  font-size: var(--linger-ui-fs-16);
+}
+.linger-ui-sidebar .linger-ui-sidebar__locate:hover:not(:disabled) {
+  color: var(--linger-ui-text);
+}
+.linger-ui-sidebar .linger-ui-sidebar__locate:disabled { opacity: .4; cursor: default; }
+.linger-ui-sidebar .linger-ui-sidebar__search-close.is-empty { visibility: hidden; }
+.linger-ui-sidebar .linger-ui-sidebar__search-bar { min-height: 32px; margin: 0 10px; }
+
+/* Semantic title button fills the row; the sibling menu never moves the title. */
+.linger-ui-sidebar__list .linger-ui-sidebar__item {
+  --linger-sidebar-row-bg: var(--linger-ui-sidebar-bg, var(--linger-ui-bg));
+  min-height: 54px; padding: 8px 10px; color: var(--linger-ui-text);
+  background: var(--linger-sidebar-row-bg);
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__item:hover,
+.linger-ui-sidebar__list .linger-ui-sidebar__item:focus-within {
+  --linger-sidebar-row-bg: var(--linger-ui-surface-hover);
+  background: var(--linger-sidebar-row-bg);
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__item.active {
+  --linger-sidebar-row-bg: color-mix(in srgb, var(--linger-ui-accent) 15%, var(--linger-ui-surface-hover));
+  background: var(--linger-sidebar-row-bg);
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__item.linger-ui-sidebar__item--selected {
+  --linger-sidebar-row-bg: color-mix(in srgb, var(--linger-ui-accent) 12%, var(--linger-ui-surface-hover));
+  background: var(--linger-sidebar-row-bg);
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__item-info {
+  appearance: none; border: 0; background: transparent; color: inherit;
+  padding: 0; margin: 0; text-align: left; font: inherit; cursor: pointer;
+  align-items: stretch; justify-content: center; gap: 2px; min-height: 38px;
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__item-id {
+  font-size: var(--linger-ui-fs-11); line-height: 1.4; opacity: 1; min-height: 16px;
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__item-title { line-height: 1.45; }
+.linger-ui-sidebar__list .linger-ui-sidebar__item-actions {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  opacity: 0; pointer-events: none; border-radius: var(--linger-ui-radius-sm);
+  background: var(--linger-sidebar-row-bg, var(--linger-ui-sidebar-bg, var(--linger-ui-bg)));
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__item:hover .linger-ui-sidebar__item-actions,
+.linger-ui-sidebar__list .linger-ui-sidebar__item:focus-within .linger-ui-sidebar__item-actions {
+  opacity: 1; pointer-events: auto;
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__action {
+  width: 28px; height: 28px; border-radius: var(--linger-ui-radius-sm);
+  color: var(--linger-ui-text-muted);
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__action:hover {
+  color: var(--linger-ui-text); background: var(--linger-ui-surface-hover);
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__item-unread { margin-right: 26px; }
+.linger-ui-sidebar__list .linger-ui-sidebar__item:hover .linger-ui-sidebar__item-title,
+.linger-ui-sidebar__list .linger-ui-sidebar__item:focus-within .linger-ui-sidebar__item-title {
+  padding-right: 28px;
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__item--unread:hover .linger-ui-sidebar__item-title,
+.linger-ui-sidebar__list .linger-ui-sidebar__item--unread:focus-within .linger-ui-sidebar__item-title {
+  padding-right: 0;
+}
+
+/* One group menu replaces two hidden buttons reserving title space. */
+.linger-ui-sidebar__list .linger-ui-sidebar__group-more {
+  flex: none; display: grid; place-items: center; width: 26px; height: 26px;
+  padding: 0; border: 0; border-radius: var(--linger-ui-radius-sm);
+  background: transparent; color: var(--linger-ui-text-muted); cursor: pointer;
+  font-size: var(--linger-ui-fs-16);
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__group-more:hover,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-more[aria-expanded="true"] {
+  background: var(--linger-ui-surface-hover); color: var(--linger-ui-text);
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__group-more:disabled { cursor: progress; }
+.linger-ui-sidebar .linger-ui-sidebar__new-session:focus-visible,
+.linger-ui-sidebar .linger-ui-sidebar__locate:focus-visible,
+.linger-ui-sidebar__list .linger-ui-sidebar__item-info:focus-visible,
+.linger-ui-sidebar__list .linger-ui-sidebar__action:focus-visible,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-more:focus-visible {
+  outline: 2px solid var(--linger-ui-accent); outline-offset: 2px;
+  border-radius: var(--linger-ui-radius-sm);
+}
+.linger-ui-sidebar-group-menu.linger-ui-sidebar-group-menu,
+.linger-ui-session-ctx-menu.linger-ui-session-ctx-menu {
+  max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto;
+}
+.linger-ui-sidebar-group-menu.linger-ui-sidebar-group-menu { min-width: 180px; }
+.linger-ui-sidebar-group-menu button:focus-visible,
+.linger-ui-session-ctx-menu button:focus-visible {
+  outline: 2px solid var(--linger-ui-accent); outline-offset: -2px;
+}
+@media (hover: none) {
+  .linger-ui-sidebar__list .linger-ui-sidebar__item-actions { opacity: 1; pointer-events: auto; }
+  .linger-ui-sidebar__list .linger-ui-sidebar__item-title { padding-right: 28px; }
+  .linger-ui-sidebar__list .linger-ui-sidebar__item--unread .linger-ui-sidebar__item-title { padding-right: 0; }
+}
+@container (max-width: 180px) {
+  .linger-ui-sidebar__header.linger-ui-sidebar__header { padding: 0 8px; }
+  .linger-ui-sidebar__header .linger-ui-sidebar__header-title { min-width: 0; gap: 4px; }
+  .linger-ui-sidebar__header .linger-ui-sidebar__title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .linger-ui-sidebar__header .linger-ui-sidebar__count,
+  .linger-ui-sidebar__header .linger-ui-sidebar__batch-create { display: none; }
+}
+
+/* 桌面收起态：固定头像尺寸。flex-shrink 的默认值会把长列表压成文字药丸。 */
+.linger-ui-sidebar.collapsed .linger-ui-sidebar__header { justify-content: center; padding: 0; }
+.linger-ui-sidebar.collapsed .linger-ui-sidebar-mini {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  gap: 8px;
+  padding: 6px 0 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--linger-ui-control-border) transparent;
+}
+.linger-ui-sidebar.collapsed .linger-ui-mini-avatar {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 9px;
+  border-color: color-mix(in srgb, var(--linger-ui-control-border) 45%, transparent);
+  background: color-mix(in srgb, var(--linger-ui-surface-2) 64%, transparent);
+  color: var(--linger-ui-text-muted);
+  font-family: var(--linger-ui-font, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif);
+  font-size: var(--linger-ui-fs-11);
+  font-weight: 600;
+  line-height: 1;
+  transform: none;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+.linger-ui-sidebar.collapsed .linger-ui-mini-avatar:hover:not(.active) {
+  background: var(--linger-ui-surface-hover);
+  border-color: var(--linger-ui-control-border);
+  color: var(--linger-ui-text);
+}
+.linger-ui-sidebar.collapsed .linger-ui-mini-avatar.active {
+  background: var(--linger-ui-accent-soft);
+  border-color: color-mix(in srgb, var(--linger-ui-accent) 28%, transparent);
+  color: var(--linger-ui-text);
+  transform: none;
+}
+.linger-ui-sidebar.collapsed .linger-ui-mini-avatar.active::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--linger-ui-accent);
+}
+.linger-ui-sidebar.collapsed .linger-ui-mini-avatar:active { transform: scale(.94); }
+.linger-ui-sidebar.collapsed .linger-ui-mini-avatar:focus-visible {
+  outline: 2px solid var(--linger-ui-accent);
+  outline-offset: 1px;
+}
+.linger-ui-sidebar.collapsed .linger-ui-mini-dot {
+  top: 0;
+  right: 0;
+  border-color: var(--linger-ui-sidebar-bg, var(--linger-ui-bg));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .linger-ui-sidebar .linger-ui-sidebar__status-filter::before,
+  .linger-ui-sidebar .linger-ui-sidebar__status-chip,
+  .linger-ui-sidebar .linger-ui-sidebar__groups-toggle,
+  .linger-ui-sidebar.collapsed .linger-ui-mini-avatar { transition: none; }
+  .linger-ui-sidebar.collapsed .linger-ui-mini-avatar:active { transform: none; }
+}
+html[data-perf='max'] .linger-ui-sidebar .linger-ui-sidebar__status-filter::before,
+html[data-perf='max'] .linger-ui-sidebar .linger-ui-sidebar__status-chip,
+html[data-perf='max'] .linger-ui-sidebar .linger-ui-sidebar__groups-toggle,
+html[data-perf='max'] .linger-ui-sidebar.collapsed .linger-ui-mini-avatar { transition: none; }
+
+/* The compact list scrolls inside the sidebar. The preview lives in a
+   pointer-transparent layer on body so neither scroll container clips it. */
+.linger-ui-sidebar.collapsed .linger-ui-sidebar-mini.linger-preview-rail-root {
+  align-items: stretch;
+  padding: 8px 0;
+  scrollbar-width: none;
+  overscroll-behavior-y: contain;
+}
+body:has(#linger-account-entry) .linger-ui-sidebar.collapsed .linger-preview-rail-root {
+  margin-bottom: calc(var(--linger-account-trigger-bottom, 14px) + 46px);
+}
+.linger-preview-rail-root .linger-session-rail-item {
+  padding: 0 9px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.linger-ui-sidebar-mini.linger-preview-rail-root .linger-session-rail-item:focus-visible {
+  outline: 2px solid var(--linger-ui-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.linger-preview-rail-root .linger-session-rail-item[aria-current="location"] {
+  color: var(--linger-ui-accent);
+}
+.linger-preview-rail-root .linger-session-rail-item [data-slot="preview-rail-tick"] {
+  flex: none;
+  width: 24px;
+  border-radius: 999px;
+}
+.linger-session-rail-dot {
+  position: absolute;
+  right: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+.linger-session-rail-dot[data-status="unread"] { background: var(--linger-ui-accent); }
+.linger-session-rail-dot[data-status="replying"] { background: var(--linger-ui-warning); }
+.linger-preview-rail-root .linger-session-rail-preview [data-slot="preview-rail-card"] {
+  padding: 10px 12px;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--linger-ui-text) 13%, transparent);
+}
+.linger-session-rail-preview [data-slot="preview-rail-title"] {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  font: 600 13px/1.45 var(--linger-ui-font, system-ui);
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.linger-session-rail-preview [data-slot="preview-rail-description"] {
+  font: 12px/1.4 var(--linger-ui-font, system-ui);
+}

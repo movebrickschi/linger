@@ -1,0 +1,216 @@
+/* Conversation gutters, content-sized file previews and secondary actions. */
+.linger-ui-main { --linger-conversation-gutter: 16px; }
+.linger-ui-main > .linger-ui-main__body-wrapper > .linger-ui-main__body:not(.linger-ui-msgs) {
+  padding: 0;
+}
+.linger-ui-main > .linger-ui-main__body-wrapper > .linger-ui-main__body.linger-ui-msgs {
+  padding: 12px var(--linger-conversation-gutter);
+}
+.linger-ui-main .linger-ui-msgs { padding-inline: var(--linger-conversation-gutter); }
+.linger-ui-main > :is(.linger-ui-main__header, .sl-conversation-head) {
+  width: 100%;
+  min-height: 56px;
+  margin: 0;
+  padding: 8px var(--linger-conversation-gutter);
+  border-radius: 0;
+}
+/* One continuous top band, including the explorer's collapsed toggle. */
+.linger-ui-root:has(> .linger-ui-file-tree.collapsed) > .linger-ui-main > :is(.linger-ui-main__header, .sl-conversation-head) {
+  width: 100%;
+  margin: 0;
+  padding-right: 64px;
+}
+.linger-ui-root > .linger-ui-sidebar {
+  margin: 0;
+  border-radius: 0;
+}
+.linger-ui-root > .linger-ui-file-tree {
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+}
+.linger-ui-file-tree > .tree-header {
+  min-height: 56px;
+  border-radius: 0;
+}
+.linger-ui-file-tree.collapsed > .tree-header {
+  top: 8px;
+  right: 8px;
+  min-height: 40px;
+  background: transparent;
+}
+.linger-ui-main > .linger-ui-composer {
+  padding-inline: var(--linger-conversation-gutter);
+}
+.linger-ui-main .linger-ui-main__body-wrapper { box-shadow: none; }
+.linger-has-background .linger-ui-main { background: transparent; }
+.linger-has-background .linger-ui-main > .linger-ui-main__body-wrapper {
+  background: color-mix(in srgb, var(--linger-ui-main-bg) 20%, transparent);
+}
+
+/* Reserve room while loading only; resolved short files keep their true height. */
+.linger-ui-mirror--live .linger-ui-mirror__filecard .linger-ui-mirror__file-reveal-clip[data-preview-ready="true"] {
+  min-height: 0;
+}
+.linger-ui-mirror__filecard:not(.linger-ui-mirror__filecard--open) :is(
+  .linger-ui-mirror__file-peek, .linger-ui-mirror__file-snippet,
+  .linger-ui-mirror__file-note, .linger-ui-mirror__diffview
+) {
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+.linger-ui-composer .linger-ui-composer__toolbar { gap: 6px; flex-wrap: wrap; }
+.linger-composer-more { position: relative; flex: none; }
+.linger-composer-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 8px;
+  color: var(--linger-ui-text-secondary, var(--linger-ui-text));
+  border-radius: 6px;
+  font-size: var(--linger-ui-fs-12);
+  cursor: pointer;
+  list-style: none;
+}
+.linger-composer-more > summary::-webkit-details-marker { display: none; }
+.linger-composer-more > summary:is(:hover, :focus-visible),
+.linger-composer-more[open] > summary { background: var(--linger-ui-surface-hover); color: var(--linger-ui-text); }
+.linger-composer-more > summary:focus-visible { outline: 2px solid var(--linger-ui-accent); outline-offset: 2px; }
+.linger-composer-more__panel {
+  position: absolute;
+  z-index: 40;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: 208px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--linger-window-menu-bg, var(--linger-ui-surface-elevated, var(--linger-ui-main-bg)));
+  box-shadow: var(--linger-ui-shadow-dropdown, 0 8px 24px #0003);
+  display: grid;
+  gap: 2px;
+}
+.linger-composer-more__panel .linger-ui-toolbar-btn.linger-ui-toolbar-btn {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 36px;
+  height: auto;
+  padding: 6px 10px;
+  gap: 8px;
+  text-align: left;
+}
+.linger-composer-more__panel .linger-ui-toolbar-btn[aria-label]::after { content: attr(aria-label); font-size: var(--linger-ui-fs-12); }
+.linger-composer-more__panel .linger-ui-toolbar-btn__label { display: inline; }
+.linger-ui-composer__timer .linger-composer-state { font: var(--linger-ui-fs-12)/1.5 var(--linger-ui-font); color: var(--linger-ui-text-secondary); }
+.linger-ui-composer__timer .linger-composer-duration { color: var(--linger-ui-text-muted); font-variant-numeric: tabular-nums; }
+.linger-ui-composer__timer .linger-composer-state--busy { color: var(--linger-ui-accent); }
+.linger-composer-runtime { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+.linger-ui-composer .linger-composer-runtime .linger-ui-composer__status {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.linger-composer-runtime .linger-ui-composer__status-row { gap: 6px; }
+.linger-composer-runtime .linger-ui-composer__progress { display: none; }
+.linger-composer-runtime:has(.linger-ui-composer__status) .linger-composer-state { display: none; }
+.linger-composer-runtime .linger-ui-composer__timer { margin-left: 0; padding-inline: 0; }
+@media (prefers-reduced-transparency: reduce) {
+  .linger-has-background .linger-ui-main { background: var(--linger-ui-main-bg); }
+  .linger-has-background .linger-ui-main > .linger-ui-main__body-wrapper { background: transparent; }
+}
+@media (max-width: 800px) {
+  .linger-ui-main { --linger-conversation-gutter: 12px; }
+}
+@container (width <= 550px) {
+  .linger-ui-composer__account { display: none; }
+}
+
+/* A single history control; scrolling still loads pages without a standing hint. */
+.linger-ui-msgs .linger-chat-history {
+  min-height: 40px;
+  margin-bottom: 8px;
+  padding: 2px 0;
+  gap: 0;
+}
+.linger-chat-history .linger-chat-history__status--hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.linger-chat-history .linger-chat-history__status::before { content: none; }
+.linger-chat-history__actions {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 2px;
+  border-radius: 8px;
+}
+html[data-linger-window-background] .linger-chat-history__actions {
+  background: var(--linger-window-meta-bg);
+}
+.linger-ui-msgs .linger-chat-history .linger-chat-history__more,
+.linger-ui-msgs .linger-chat-history .linger-chat-history__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--linger-ui-text);
+  text-decoration: none;
+}
+.linger-chat-history__count { color: var(--linger-ui-text); font-variant-numeric: tabular-nums; }
+.linger-chat-history__options { position: relative; }
+.linger-chat-history__options > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-height: 32px;
+  border-radius: 6px;
+  color: var(--linger-ui-text);
+  cursor: pointer;
+  list-style: none;
+}
+.linger-chat-history__options > summary::-webkit-details-marker { display: none; }
+.linger-chat-history__options > summary:is(:hover, :focus-visible),
+.linger-chat-history__options[open] > summary { background: var(--linger-ui-control-bg-hover); color: var(--linger-ui-text); }
+.linger-chat-history__options > summary:focus-visible { outline: 2px solid var(--linger-ui-accent); outline-offset: 2px; }
+.linger-chat-history[data-state="start"] .linger-chat-history__status { color: var(--linger-ui-text); }
+html[data-linger-window-background] .linger-chat-history[data-state="start"] .linger-chat-history__status {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--linger-window-meta-bg);
+}
+.linger-chat-history__menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--linger-window-menu-bg, var(--linger-ui-surface-elevated, var(--linger-ui-main-bg)));
+  box-shadow: var(--linger-ui-shadow-dropdown, 0 8px 24px #0003);
+}
+.linger-ui-msgs .linger-chat-history[aria-busy="true"] .linger-chat-history__more { opacity: 1; }
+.linger-chat-history[aria-busy="true"] .linger-chat-history__more > i { display: none; }
+.linger-chat-history[aria-busy="true"] .linger-chat-history__more::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--linger-ui-border);
+  border-top-color: var(--linger-ui-text);
+  border-radius: 50%;
+  animation: linger-history-spin 700ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .linger-chat-history[aria-busy="true"] .linger-chat-history__more::before { animation: none; }
+}

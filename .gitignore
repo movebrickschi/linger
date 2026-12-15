@@ -1,0 +1,98 @@
+node_modules/
+out/
+release/
+dist/
+.vite/
+.DS_Store
+*.log
+.env
+.env.local
+*.tsbuildinfo
+scripts/.smoke-tmp/
+.work-resume/
+
+# Rust / Tauri build output
+src-tauri/target/
+src-tauri/gen/
+
+# Monaco runtime generated from locked npm dependencies by tools/prepare-frontend.cjs.
+frontend/assets/monaco-editor-*.js
+frontend/assets/monaco-editor-*.css
+frontend/assets/setupMonaco-*.js
+frontend/assets/editor.main-*.js
+frontend/assets/*.worker-*.js
+frontend/assets/monaco-runtime-manifest.json
+frontend/assets/monaco-LICENSE.txt
+frontend/assets/monaco-ThirdPartyNotices.txt
+
+# M1 diagnostic run logs
+_m1_run.*
+
+# 反混淆工作目录：原始包、还原出来的 js、运行时截图。都是本地对照用的草稿，
+# 结论该写进 .linger-reference/ 的文档里，而不是把几 MB 中间产物拖进历史。
+_deob*/
+
+# 根目录不放孤儿锁文件；独立工具的依赖清单与锁文件在各自子目录管理。
+package-lock.json
+!tools/fixtures/dev-team-certification/acp-tooling/package-lock.json
+!tools/frontend-runtime/package-lock.json
+!ui/package-lock.json
+
+# Python probe bytecode stays local.
+__pycache__/
+*.py[cod]
+
+# tc-chat-managed: begin
+.cursor/mcp.json
+.cursor/tc-mcp/
+.cursor/tc-mcp-messages/
+.cursor/tc-chat-exports/
+.cursor/.tc-memory/
+# tc-chat-managed: end
+
+# Grok Bot asar extract / local patch scratch
+tools/_grokbot_asar_extract/
+tools/_tmp_*.cjs
+tools/_patch_*.cjs
+tools/_fix_*.cjs
+tools/_asar_*
+tools/_deeplink*
+tools/_enums.js
+tools/_b32.js
+tools/_persist_probe.js
+tools/_qb.js
+tools/_routes.js
+tools/_urls.js
+
+# 本地逆向对照和采集器进程号。探针脚本留在磁盘上，不进版本库。
+.linger-recon/
+
+# Local probes, build copies and disposable worktrees stay on this machine.
+.tmp/
+
+# Reproducible relay phone shell deployment artifact.
+relay/phone-web/
+
+# Local release binaries and frozen deployment copies; source and QA evidence stay tracked.
+output/**/*.exe
+output/**/*.tgz
+output/**/phone-web/
+output/**/release/
+output/chatgpt-resume-20261116/phone-shell.mjs
+output/session-load-20261116/native-assets/
+output/session-load-20261116/before-native-assets/
+output/session-load-20261116/source/
+output/session-load-20261116/public-before-app.*
+output/mobile-transcript-media-20261116/before-app.js
+output/mobile-transcript-media-20261116/before-cache-fix-app.js
+output/mobile-execution-entry-20261116/baseline/app.js
+
+# Local native deployment copies and raw conversation snapshots.
+output/**/*.pdb
+output/**/sessions-at-restart.json
+output/detail-feedback-20261117/before-served-resources/
+output/detail-feedback-20261117/native-resources/
+output/detail-feedback-20261117/served-resources/
+# Independently versioned Sites project; do not create an unusable gitlink.
+sites/ordo-operations/
+output/detail-feedback-20261117/persisted-before.json

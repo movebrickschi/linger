@@ -1,0 +1,1 @@
+function e(){try{return typeof localStorage<`u`&&localStorage.getItem(`linger:debug`)===`1`}catch{return!1}}var t=()=>e(),n={log:(...e)=>{t()&&console.log(...e)},info:(...e)=>{t()&&console.info(...e)},warn:(...e)=>{t()&&console.warn(...e)},debug:(...e)=>{t()&&console.debug(...e)},error:(...e)=>{console.error(...e)}};export{n as t};

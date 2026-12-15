@@ -1,0 +1,200 @@
+/* A single image under the whole desktop window. These surfaces are enabled
+ * only with an actual background, so "none" retains the normal theme. */
+.linger-ui-app-shell.linger-has-background {
+  color: var(--linger-ui-text);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.linger-ui-app-shell.linger-has-background::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--linger-ui-message-background-image, none);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  opacity: var(--linger-ui-message-background-opacity, 0);
+}
+.linger-has-background > .linger-ui-shell {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+.linger-has-background .linger-ui-root,
+.linger-has-background .linger-ui-main__body-wrapper,
+.linger-has-background .linger-ui-main__body {
+  background: transparent;
+}
+/* The old message-only pseudo layer must not repeat the window image. */
+.linger-has-background .linger-ui-main__body-wrapper::before { content: none; }
+.linger-has-background .linger-ui-main {
+  background: color-mix(in srgb, var(--linger-ui-main-bg) 20%, transparent);
+}
+.linger-has-background .linger-ui-titlebar {
+  background: color-mix(in srgb, var(--linger-ui-titlebar-bg) 66%, transparent);
+  backdrop-filter: blur(10px);
+}
+.linger-has-background .linger-ui-sidebar {
+  background: color-mix(in srgb, var(--linger-ui-sidebar-bg) 68%, transparent);
+  backdrop-filter: blur(12px);
+}
+/* The glass rail fills its grid slot; an inset card exposed a bright image rim. */
+.linger-has-background .linger-ui-root > .linger-ui-sidebar {
+  margin: 0;
+  border-radius: 0;
+}
+.linger-has-background .linger-ui-main > :is(.linger-ui-main__header, .sl-conversation-head) {
+  background: color-mix(in srgb, var(--linger-ui-main-header-bg) 72%, transparent);
+  backdrop-filter: blur(12px);
+}
+.linger-has-background .linger-ui-main > .linger-ui-composer {
+  background: color-mix(in srgb, var(--linger-ui-composer-bg) 72%, transparent);
+  backdrop-filter: blur(12px);
+}
+.linger-has-background .linger-ui-root > .linger-ui-file-tree:not(.collapsed) {
+  background: color-mix(in srgb, var(--linger-ui-filetree-bg) 68%, transparent);
+  backdrop-filter: blur(12px);
+}
+/* One glass surface for the list, rather than solid cards on top of glass.
+ * Nested backdrop filters create a second dark strip in Chromium. */
+.linger-has-background .linger-ui-sidebar__list .linger-ui-sidebar__group-head {
+  background: transparent;
+  backdrop-filter: none;
+}
+.linger-has-background .linger-ui-sidebar__list .linger-ui-sidebar__group-head[data-linger-stuck] {
+  background: color-mix(in srgb, var(--linger-ui-sidebar-bg) 90%, transparent);
+  backdrop-filter: blur(12px);
+}
+.linger-has-background .linger-ui-sidebar__list .linger-ui-sidebar__item {
+  --linger-sidebar-row-bg: transparent;
+}
+.linger-has-background .linger-ui-sidebar__list .linger-ui-sidebar__item:is(:hover, :focus-within) {
+  --linger-sidebar-row-bg: color-mix(in srgb, var(--linger-ui-text) 8%, transparent);
+}
+.linger-has-background .linger-ui-sidebar__list .linger-ui-sidebar__item.active {
+  --linger-sidebar-row-bg: color-mix(in srgb, var(--linger-ui-accent) 30%, transparent);
+}
+.linger-has-background .linger-ui-sidebar__list .linger-ui-sidebar__item.linger-ui-sidebar__item--selected {
+  --linger-sidebar-row-bg: color-mix(in srgb, var(--linger-ui-accent) 25%, transparent);
+}
+
+/* Content surfaces: image-friendly cards, stronger reading surfaces, protected
+ * controls. The html marker also reaches Vue portals outside AppShell. */
+html[data-linger-window-background] .linger-ui-msgs .linger-ui-bubble-wrap,
+html[data-linger-window-background] .linger-ui-msgs .linger-ui-msg-row:not(.user) .linger-ui-bubble-wrap.linger-ui-bubble-wrap {
+  background: var(--linger-window-card-bg);
+}
+html[data-linger-window-background] .linger-ui-msgs .linger-ui-msg-row.user.user .linger-ui-bubble-wrap.linger-ui-bubble-wrap {
+  background: var(--linger-window-user-bg);
+  color: var(--linger-ui-text);
+}
+/* Protect small labels locally instead of dimming the entire photograph. */
+html[data-linger-window-background] .linger-ui-msgs .linger-ui-msg-meta {
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--linger-window-meta-bg);
+}
+html[data-linger-window-background] .linger-ui-msgs .user .linger-ui-msg-meta { margin-left: auto; }
+html[data-linger-window-background] .linger-ui-msg-meta :is(.linger-ui-msg-name, .linger-ui-msg-time) {
+  color: var(--linger-ui-text);
+  opacity: 1;
+}
+html[data-linger-window-background] .linger-ui-msgs .linger-ui-mirror__live-head {
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: var(--linger-window-meta-bg);
+  color: var(--linger-ui-text);
+}
+html[data-linger-window-background] .linger-ui-msgs-empty .es-card {
+  max-width: min(520px, 100%);
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--linger-window-meta-bg);
+}
+html[data-linger-window-background] .linger-ui-msgs-empty .es-subtitle { color: var(--linger-ui-text); }
+html[data-linger-window-background] .linger-ui-composer .linger-ui-composer__input-wrap,
+html[data-linger-window-background] .linger-ui-sidebar .linger-ui-sidebar__search-bar,
+html[data-linger-window-background] :is(.base-input, .base-textarea) {
+  background: var(--linger-window-field-bg);
+}
+html[data-linger-window-background] :is(.linger-ui-code-block, .linger-format-code, .linger-format-output, .linger-format-diff),
+html[data-linger-window-background] :is(.linger-ui-mirror__term, .linger-ui-mirror__detail--cmd, .linger-ui-mirror__shell, .linger-ui-mirror__diffview),
+html[data-linger-window-background] .linger-ui-bubble-body .linger-ui-code-block.linger-ui-code-block,
+html[data-linger-window-background] .linger-ui-bubble-body :is(pre, table),
+html[data-linger-window-background] .linger-format-markdown :is(pre, table) {
+  background: var(--linger-window-read-bg);
+}
+html[data-linger-window-background] .linger-ui-bubble-body .linger-ui-code-block-pre,
+html[data-linger-window-background] .linger-format-code pre {
+  background: transparent;
+}
+html[data-linger-window-background] :is(.linger-format-step, .linger-format-file, .linger-ui-mirror__step) {
+  background: var(--linger-window-card-bg);
+}
+html[data-linger-window-background] .linger-artifact-thumb {
+  background: var(--linger-window-read-bg);
+}
+html[data-linger-window-background] :is(.linger-ui-modal, .linger-ui-drawer, .linger-artifact-dialog, .desktop-automation.chat-automation) {
+  background: var(--linger-window-overlay-bg);
+  backdrop-filter: blur(18px);
+}
+html[data-linger-window-background] :is(.linger-ui-modal, .linger-ui-drawer) > :is(
+  .linger-ui-modal__header, .linger-ui-modal__body, .linger-ui-modal__footer,
+  .linger-ui-drawer__header, .linger-ui-drawer__body, .linger-ui-drawer__footer
+),
+html[data-linger-window-background] .desktop-automation .chat-automation-footer {
+  background: transparent;
+}
+html[data-linger-window-background] :is(.base-select__dropdown, .linger-ui-dropdown, .linger-ui-sidebar-more-menu,
+  .linger-client-picker-menu, .linger-more-menu, .linger-artifact-path-popup, .linger-tooltip) {
+  background: var(--linger-window-menu-bg);
+  backdrop-filter: blur(16px);
+}
+html[data-linger-window-background] .desktop-automation :is(.busy-durations button, .busy-delay button,
+  .lsa-form > .lsa-label textarea, .chat-automation-tasks, .chat-automation-help, .chat-automation-reply-details) {
+  background: var(--linger-window-field-bg);
+}
+/* Workflows own a role palette; preserve it while applying the same layers. */
+html[data-linger-window-background] .wf-overlay :is(.wf-panel, .wf-picker, .wf-reader) {
+  background: color-mix(in srgb, var(--wf-canvas, var(--linger-ui-bg)) 96%, transparent);
+  backdrop-filter: blur(18px);
+}
+html[data-linger-window-background] .wf-overlay :is(.wf-toolbar, .wf-step, .wf-results details) {
+  background: color-mix(in srgb, var(--wf-paper, var(--linger-window-solid-surface)) 80%, transparent);
+}
+html[data-linger-window-background] .wf-overlay .wf-nav {
+  background: color-mix(in srgb, color-mix(in srgb, var(--wf-paper) 60%, var(--wf-canvas)) 84%, transparent);
+}
+html[data-linger-window-background] .wf-overlay .wf-menu {
+  background: color-mix(in srgb, var(--wf-raised, var(--linger-window-solid-surface)) 96%, transparent);
+  backdrop-filter: blur(16px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-linger-window-background],
+  .linger-ui-app-shell.linger-has-background {
+    --linger-window-card-bg: var(--linger-window-solid-surface) !important;
+    --linger-window-user-bg: var(--linger-window-solid-surface) !important;
+    --linger-window-field-bg: var(--linger-window-solid-surface) !important;
+    --linger-window-meta-bg: var(--linger-window-solid-surface) !important;
+    --linger-window-read-bg: var(--linger-window-solid-bg) !important;
+    --linger-window-overlay-bg: var(--linger-window-solid-bg) !important;
+    --linger-window-menu-bg: var(--linger-window-solid-surface) !important;
+  }
+  .linger-has-background .linger-ui-titlebar { background: var(--linger-ui-titlebar-bg); }
+  .linger-has-background .linger-ui-sidebar { background: var(--linger-ui-sidebar-bg); }
+  .linger-has-background .linger-ui-main { background: var(--linger-ui-main-bg); }
+  .linger-has-background .linger-ui-main > :is(.linger-ui-main__header, .sl-conversation-head) { background: var(--linger-ui-main-header-bg); }
+  .linger-has-background .linger-ui-main > .linger-ui-composer { background: var(--linger-ui-composer-bg); }
+  .linger-has-background .linger-ui-root > .linger-ui-file-tree:not(.collapsed) { background: var(--linger-ui-filetree-bg); }
+  html[data-linger-window-background] .wf-overlay :is(.wf-panel, .wf-picker, .wf-reader) { background: var(--wf-canvas, var(--linger-window-solid-bg)); }
+  html[data-linger-window-background] .wf-overlay :is(.wf-toolbar, .wf-step, .wf-results details) { background: var(--wf-paper, var(--linger-window-solid-surface)); }
+  html[data-linger-window-background] .wf-overlay .wf-nav { background: var(--wf-paper, var(--linger-window-solid-surface)); }
+  html[data-linger-window-background] .wf-overlay .wf-menu { background: var(--wf-raised, var(--linger-window-solid-surface)); }
+}

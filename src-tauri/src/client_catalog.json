@@ -1,0 +1,138 @@
+{
+  "products": [
+    {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "sessionPicker": {
+        "name": "ChatGPT",
+        "vendor": "OpenAI",
+        "order": 0
+      },
+      "variants": [
+        {
+          "id": "chatgpt-desktop",
+          "kind": "desktop",
+          "name": "ChatGPT 桌面版",
+          "engine": "chatgpt"
+        }
+      ]
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "sessionPicker": {
+        "name": "Cursor",
+        "vendor": "Cursor",
+        "order": 1
+      },
+      "variants": [
+        {
+          "id": "cursor-desktop",
+          "kind": "desktop",
+          "name": "Cursor",
+          "engine": "cursor"
+        }
+      ]
+    },
+    {
+      "id": "grok",
+      "name": "Grok",
+      "sessionPicker": {
+        "name": "Grok",
+        "vendor": "xAI",
+        "order": 2
+      },
+      "variants": [
+        {
+          "id": "grok-cli",
+          "kind": "cli",
+          "name": "Grok",
+          "engine": "grok",
+          "commands": [
+            "grok"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "grok-bot",
+      "name": "Grok Bot",
+      "sessionPicker": {
+        "name": "Grok Bot",
+        "vendor": "xAI",
+        "order": 3
+      },
+      "variants": [
+        {
+          "id": "grok-bot-desktop",
+          "kind": "desktop",
+          "name": "Grok Bot",
+          "engine": "grok-bot"
+        }
+      ]
+    },
+    {
+      "id": "claude",
+      "name": "Claude",
+      "sessionPicker": {
+        "name": "Claude",
+        "vendor": "Anthropic",
+        "order": 4
+      },
+      "variants": [
+        {
+          "id": "claude-cli",
+          "kind": "cli",
+          "name": "Claude Code",
+          "engine": "claude",
+          "commands": [
+            "claude"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "sessionPicker": {
+        "name": "Antigravity",
+        "vendor": "Google",
+        "order": 5
+      },
+      "variants": [
+        {
+          "id": "antigravity-desktop",
+          "kind": "desktop",
+          "name": "Antigravity",
+          "engine": "antigravity"
+        }
+      ]
+    },
+    {
+      "id": "kiro",
+      "name": "Kiro",
+      "sessionPicker": {
+        "name": "Kiro",
+        "vendor": "Kiro",
+        "order": 6
+      },
+      "variants": [
+        {
+          "id": "kiro-cli",
+          "kind": "cli",
+          "name": "Kiro CLI",
+          "engine": "kiro",
+          "commands": [
+            "kiro-cli"
+          ]
+        },
+        {
+          "id": "kiro-desktop",
+          "kind": "desktop",
+          "name": "Kiro IDE",
+          "engine": "kiro-ide"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1005 @@
+/* ---------------------------------------------------------------------------
+ * linger-motion.css — 全应用的交互动效
+ *
+ * 为什么单独一个文件：`linger-panel.css` 的职责是「批量面板的增补控件 + 标题栏
+ * 改造」，那是**功能性**补丁；这一份是**表现层**补丁，覆盖面是整个应用。混在一起
+ * 之后想整体回滚就只能挑行删，分开则只需摘掉 index.html 里那一行 <link>。
+ *
+ * ── 这一轮到底在补什么 ──────────────────────────────────────────────────────
+ *
+ * 先把账算清楚再动手。对 style-*.css 按块前缀统计，**排除 Monaco 那 534 条第三方
+ * 规则**后，应用自有 UI 是 292 个块 / 1833 条规则，其中：
+ *
+ *     :hover 163 条 · :active 9 条 · :focus-visible 2 条 · transition 153 条
+ *
+ * 所以缺的**不是「动效」这个大类**——气泡、抽屉、开关、页签滑块该有的都有。缺的是
+ * 交互反馈的另外两态：**按下去没有落点，键盘 Tab 过去看不见焦点在哪**。这份文件
+ * 主要就补这两样，外加一批弹层的进场。
+ *
+ * ── 四条硬约束，别越线 ──────────────────────────────────────────────────────
+ *
+ * 1. **只动 transform / opacity。** 这是 perf-override.css 那份审计的结论：实测空闲
+ *    态 WebView2 渲染进程 ~15% CPU、GPU ~21%，根因是 box-shadow / filter /
+ *    background-position 上的常驻动画每帧都要重新光栅化。抬起用 translateY，不要用
+ *    box-shadow 扩散。
+ * 2. **不要 infinite。** 全部由交互或进场触发，播一次就停，空闲时合成器要能睡着。
+ * 3. **不要 `both` / `forwards`。** 见下面那条血的教训，一律用 `backwards`。
+ * 4. **跟手优先。** 悬停/按下 120ms，状态切换 200ms，普通进场 220ms。
+ *    弹框用 380ms 完成缩放回弹，关闭 130ms，打开后立即可交互。
+ *
+ * `tools/motion-audit.cjs` 把这几条连同「类名是否真在包里」「特指度够不够」一起做成
+ * 了能跑的闸。改完这个文件请跑一遍——那几种失效方式在界面上长得一模一样。
+ *
+ * ── 三个已知的坑 ────────────────────────────────────────────────────────────
+ *
+ * **一、保留末帧的动画会把隐藏态永久点亮。** 第一版给 `.drawer-overlay` 挂了
+ * `animation: linger-fade … both`，装机之后整个界面糊上一层洗不掉的蒙层。原因是它
+ * 不用 v-if 挂载，而是常驻 DOM、靠 `opacity: 0` 藏着，显示时加状态类切到 1；而
+ * **动画的保留值在层叠里压过普通声明**（只有 `!important` 压得过动画），于是那层
+ * `background:#0006` + `backdrop-filter:blur(2px)` 就再也关不掉了。这一条与特指度
+ * 无关，类名写几遍都没用。本文件因此一律用 `backwards`：它只在延迟期套用起始帧，
+ * 播完就把元素还给它自己的样式。
+ *
+ * **二、选择器特指度。** 主样式是 Vue scoped 的 `.foo[data-v-xxx]`，特指度 (0,2,0)；
+ * 这里的单类选择器是 (0,1,0)，**无论加载顺序都压不过**。要覆盖既有属性时把类名写两遍
+ * 凑够 (0,2,0)，再靠 index.html 里排在主样式之后取胜。`data-v-*` 跟着重新打包变，
+ * 不能照抄进选择器。另外**鼠标按下的那一刻指针必然还悬着**，所以 `:active` 要和既有
+ * 的 `:hover` 比特指度，不是和基础规则比。
+ *
+ * **三、进场动画不能挂在会被轮询重画的列表上。** 批量面板那一版的注释里记着这个教训：
+ * 窗口列表每 2-3 秒重画一次，挂了进场动画整张列表就跟着心跳一闪一闪。所以下面的进场
+ * 只给「打开时挂载一次」的东西：弹窗、菜单、气泡卡。会话列表与消息列表**故意没有**
+ * 进场动画——那两处要等真机上确认过重画节奏才能加。
+ * ------------------------------------------------------------------------- */
+
+:root {
+  --linger-ease: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --linger-ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+  --linger-dur-tap: 120ms;
+  --linger-dur-state: 180ms;
+  --linger-dur-enter: 220ms;
+  --linger-dur-popup: 380ms;
+}
+
+/* ═══ B1 · 底座 ═════════════════════════════════════════════════════════════ */
+
+/* 键盘焦点环。
+ *
+ * 全应用自有 UI 原本只有 2 条 focus-visible，等于 Tab 进去之后完全瞎点。这里按类
+ * 逐个列出来而不是写 `button:focus-visible`，有两个原因：一是内嵌的 Monaco 编辑器
+ * 自带一套焦点处理，元素选择器会连它一起改；二是列成清单之后，`motion-audit.cjs`
+ * 能逐个校验类名是否真在包里——元素选择器校验不了。
+ *
+ * 用 :focus-visible 而不是 :focus，是为了鼠标点击时不冒出焦点环。
+ * 侧栏搜索由外层 search-bar:focus-within 提示焦点，内层 input 不再叠方框。 */
+.base-button:focus-visible,
+.base-select__trigger:focus-visible,
+.base-tabs__item:focus-visible,
+.base-stepper__btn:focus-visible,
+.base-input__inner:focus-visible,
+.base-textarea__inner:focus-visible,
+.base-checkbox__input:focus-visible,
+.base-radio__input:focus-visible,
+.linger-ui-toolbar-btn:focus-visible,
+.linger-ui-status-btn:focus-visible,
+.linger-ui-btn-pri:focus-visible,
+.linger-ui-chip:focus-visible,
+.linger-ui-bubble-toggle:focus-visible,
+.linger-ui-code-block-copy:focus-visible,
+.linger-ui-scroll-bottom-btn:focus-visible,
+.linger-ui-history-load-more:focus-visible,
+.linger-ui-followup__chip:focus-visible,
+.linger-ui-modal__close:focus-visible,
+.drawer-close-btn:focus-visible,
+.linger-ui-sidebar__item:focus-visible,
+.linger-ui-sidebar__action:focus-visible,
+.linger-ui-sidebar__toggle:focus-visible,
+.linger-ui-sidebar__groups-toggle:focus-visible,
+.linger-ui-sidebar__batch-btn:focus-visible,
+.linger-ui-sidebar__batch-create:focus-visible,
+.linger-ui-sidebar__footer-icon-btn:focus-visible,
+.linger-ui-sidebar__restore-btn:focus-visible,
+.linger-ui-sidebar__search-close:focus-visible,
+.linger-ui-sidebar__rename-input:focus-visible,
+.linger-ui-session-ctx-menu__item:focus-visible,
+.linger-ui-message-context-menu__item:focus-visible,
+.linger-ui-skill-menu__item:focus-visible,
+.linger-ui-cmd-drawer__item:focus-visible,
+.linger-ui-theme-option:focus-visible,
+.linger-ui-bg-option:focus-visible,
+.linger-ui-avatar-option:focus-visible,
+.linger-ui-composer__queue-btn:focus-visible,
+.cursor-mng__header-btn:focus-visible,
+.cursor-mng__search-input:focus-visible,
+.cursor-mng__search-clear:focus-visible,
+.ovm-card__expand:focus-visible,
+.ovm__term-filter:focus-visible,
+.ac-window:focus-visible,
+.ac-mode:focus-visible,
+.ac-chip:focus-visible,
+.ac-history-row:focus-visible,
+.ac-task-action:focus-visible,
+.ac-alert__action:focus-visible,
+.ac-mode-select:focus-visible,
+.ac-mode-form__number:focus-visible,
+.ac-task-search:focus-visible,
+.ac-controls button:focus-visible {
+  outline: 2px solid var(--linger-ui-accent);
+  outline-offset: 2px;
+}
+
+/* 输入框已经有自己的边框，焦点环再往外撑 2px 会和相邻控件贴上。 */
+.base-input__inner:focus-visible,
+.base-textarea__inner:focus-visible,
+.linger-ui-sidebar__rename-input:focus-visible,
+.cursor-mng__search-input:focus-visible,
+.ovm__term-filter:focus-visible,
+.ac-mode-form__number:focus-visible,
+.ac-task-search:focus-visible {
+  outline-offset: 0;
+}
+
+/* 这一格的既有样式是 `:focus{outline:none}`，**没有**给出任何替代的聚焦提示——
+ * 键盘走到它上面就彻底看不出来了。类名写两遍追平 `[data-v-ba351e57]:focus` 的
+ * (0,3,0)，同分靠加载顺序取胜。
+ *
+ * 与它相邻的 `.ovm-card__input` 不这么办：那一格的 `:focus` 除了 outline:none 还
+ * 把边框换成强调色，本来就有聚焦提示，再套一圈环只会显得脏。 */
+.ovm__global-cap-input.ovm__global-cap-input:focus-visible {
+  outline: 2px solid var(--linger-ui-accent);
+  outline-offset: 0;
+}
+
+/* 进场关键帧只改变 transform 与 opacity，每次播一次。 */
+@keyframes linger-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes linger-zoom {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.9);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.025);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(1px) scale(0.995);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes linger-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ═══ B2 · Base 控件层 ══════════════════════════════════════════════════════
+ *
+ * 这一层是全应用共用的控件，改一次，设置页、账号抽屉、批量面板里的按钮和输入框
+ * 一起活过来——是这一轮性价比最高的一步。
+ *
+ * 已经有的不重复做：`.base-button` 自带 `transform .15s` 与 `:active scale(.96)`，
+ * `.base-switch__button` 的旋钮会滑，`.base-tabs__slider` 的下划线会跟着移动。
+ * 下面只补空的那几个。 */
+
+/* Keep frequent control feedback on explicit properties and a short timeline. */
+.base-select__trigger.base-select__trigger,
+.base-tabs__item.base-tabs__item,
+.base-checkbox__inner.base-checkbox__inner,
+.base-radio__inner.base-radio__inner {
+  transition: color var(--linger-dur-tap) ease-out,
+    background-color var(--linger-dur-tap) ease-out,
+    border-color var(--linger-dur-tap) ease-out,
+    opacity var(--linger-dur-tap) ease-out,
+    transform var(--linger-dur-tap) var(--linger-ease);
+}
+.base-select__trigger:active,
+.base-tabs__item:active {
+  transform: scale(0.98);
+}
+@media (prefers-reduced-motion: reduce) {
+  .base-select__trigger.base-select__trigger,
+  .base-tabs__item.base-tabs__item,
+  .base-checkbox__inner.base-checkbox__inner,
+  .base-radio__inner.base-radio__inner { transition: none; }
+  .base-select__trigger:active, .base-tabs__item:active,
+  .base-checkbox:active .base-checkbox__inner,
+  .base-radio:active .base-radio__inner { transform: none !important; }
+}
+html[data-perf='max'] :is(.base-select__trigger.base-select__trigger,
+  .base-tabs__item.base-tabs__item,.base-checkbox__inner.base-checkbox__inner,
+  .base-radio__inner.base-radio__inner) { transition: none; }
+html[data-perf='max'] :is(.base-select__trigger:active,.base-tabs__item:active),
+html[data-perf='max'] .base-checkbox:active .base-checkbox__inner,
+html[data-perf='max'] .base-radio:active .base-radio__inner { transform: none; }
+
+/* 步进器的加减号：原本按下去只换底色，位移一下才像真的被按进去了。
+   它自己的过渡只列了 background/color，得补上 transform 那一路——类名写两遍
+   凑到 (0,2,0) 才追平 `.base-stepper__btn[data-v-98fad1a6]`。 */
+.base-stepper__btn.base-stepper__btn {
+  transition:
+    background var(--linger-dur-tap),
+    color var(--linger-dur-tap),
+    transform var(--linger-dur-tap) var(--linger-ease-inout);
+}
+
+.base-stepper__btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* 勾选框与单选框：点中的那一下给个落点。两者的 `__inner` 原规则都是
+   `transition: all`，transform 已在覆盖范围内。
+   注意不要动 `.base-switch__button`——那个的 transform 是用来把旋钮推到右边的，
+   在这里叠一个 scale 会把开关的「开」态位置一起吃掉。 */
+.base-checkbox:active .base-checkbox__inner,
+.base-radio:active .base-radio__inner {
+  transform: scale(0.96);
+}
+
+/* 共享动效定义菜单的关键帧，这里只规定桌面下拉的锚点。 */
+.base-select__dropdown.base-select__dropdown {
+  transform-origin: top center;
+}
+
+/* ═══ B3 · 侧栏 ═════════════════════════════════════════════════════════════ */
+
+/* 会话行：悬停右移 2px、按下压回去。`transition: all .1s` 已经在原规则里，
+   位移会自动跟着过渡。
+   **没有**给它加进场动画——会话列表由轮询驱动重画，那里挂进场会一闪一闪。 */
+.linger-ui-sidebar__item:hover {
+  transform: translateX(2px);
+}
+
+.linger-ui-sidebar__item:active {
+  transform: translateX(2px) scale(0.995);
+}
+
+/* 侧栏上那一排图标按钮。原规则多是 `transition: all`，直接写按下态即可。 */
+.linger-ui-sidebar__action:active,
+.linger-ui-sidebar__toggle:active,
+.linger-ui-sidebar__groups-toggle:active,
+.linger-ui-sidebar__footer-icon-btn:active,
+.linger-ui-sidebar__search-close:active,
+.linger-ui-sidebar__batch-btn:active,
+.linger-ui-sidebar__batch-create:active,
+.linger-ui-sidebar__restore-btn:active,
+.linger-ui-toolbar-btn:active,
+.linger-ui-status-btn:active {
+  transform: scale(0.96);
+}
+
+/* 右键菜单与「更多」菜单：从贴着触发点的地方弹出来，而不是啪地出现。 */
+.linger-ui-session-ctx-menu,
+.linger-ui-message-context-menu,
+.linger-ui-input-ctx-menu,
+.linger-ui-ctx-menu,
+.linger-ui-sidebar-more-menu,
+.linger-ui-skill-menu,
+.linger-ui-composer__skill-menu {
+  transform-origin: top left;
+}
+
+/* 菜单项：原过渡只有颜色，补 transform 一路（类名写两遍压过 scopeId 那条）。 */
+.linger-ui-session-ctx-menu__item.linger-ui-session-ctx-menu__item {
+  transition:
+    background-color var(--linger-dur-tap),
+    color var(--linger-dur-tap),
+    opacity var(--linger-dur-tap),
+    transform var(--linger-dur-tap) var(--linger-ease-inout);
+}
+
+.linger-ui-session-ctx-menu__item:hover,
+.linger-ui-message-context-menu__item:hover,
+.linger-ui-skill-menu__item:hover {
+  transform: translateX(2px);
+}
+
+.linger-ui-session-ctx-menu__item:active,
+.linger-ui-message-context-menu__item:active,
+.linger-ui-skill-menu__item:active {
+  transform: translateX(2px) scale(0.99);
+}
+
+/* 侧栏里那个重试对话框：小窗口，缩放进场比位移合适。 */
+.linger-ui-sidebar-retry-dialog {
+  animation: linger-zoom var(--linger-dur-popup) var(--linger-ease) backwards;
+}
+
+/* ═══ B4 · 消息区 ═══════════════════════════════════════════════════════════
+ *
+ * 消息行本身**故意不加进场动画**：那张列表在流式回复期间会被反复重画，挂了进场
+ * 就会跟着每一段增量闪一次。要加得先在真机上确认重画节奏。这里只补按钮的三态。 */
+
+/* 建议追问那一排：原过渡只有 background/color。 */
+.linger-ui-followup__chip.linger-ui-followup__chip {
+  transition:
+    background var(--linger-dur-tap),
+    color var(--linger-dur-tap),
+    transform var(--linger-dur-tap) var(--linger-ease-inout);
+}
+
+.linger-ui-followup__chip:hover {
+  transform: translateY(-1px);
+}
+
+.linger-ui-followup__chip:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* 长按 500ms：进度铺满后松手填入，成功回弹由一次性 Web Animation 播放。 */
+.linger-ui-followup__chip.linger-ui-followup__chip {
+  position: relative;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.linger-ui-followup__chip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--linger-ui-accent, #3d8bfd);
+  opacity: .16;
+  pointer-events: none;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.linger-ui-followup__chip.is-pressing::before {
+  animation: linger-followup-hold 500ms linear forwards;
+}
+.linger-ui-followup__chip.is-held::before {
+  animation: none;
+  transform: scaleX(1);
+}
+.linger-ui-followup__chip.is-pressing {
+  transform: scale(.98);
+}
+@keyframes linger-followup-hold { to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .linger-ui-followup__chip.is-pressing::before { animation: none; }
+  .linger-ui-followup__chip.is-pressing { transform: none; }
+}
+
+/* 回到底部那颗圆钮：悬停抬起原本就有（`:hover{translateY(-2px)}`），只缺按下。
+   按下时指针必然还悬着，所以这一条要压过那条 (0,3,0) 的 hover 才看得见——
+   类名写两遍追平，同分靠加载顺序取胜。下面几处「原本有 hover、只缺 active」的
+   都是同一个理由。 */
+.linger-ui-scroll-bottom-btn.linger-ui-scroll-bottom-btn:active {
+  transform: translateY(0) scale(0.96);
+}
+
+/* 气泡上的折叠钮、代码块的复制钮、加载更多。 */
+.linger-ui-bubble-toggle:active,
+.linger-ui-code-block-copy:active,
+.linger-ui-history-load-more:active,
+.linger-ui-chip:active {
+  transform: scale(0.96);
+}
+
+/* 输入区排队列表里的按钮。发送键那颗要压过 `:hover:not(:disabled){scale(1.05)}`，
+   所以除了写两遍类名还得带上同样的 `:not(:disabled)` 才追得平 (0,4,0)。 */
+.linger-ui-composer__queue-btn:active {
+  transform: scale(0.96);
+}
+
+.linger-ui-composer__send-inline.linger-ui-composer__send-inline:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.linger-ui-composer__send-inline--busy .linger-send-spin,
+.linger-ui-composer__send-inline--busy .linger-send-stop {
+  transition: opacity var(--linger-dur-state) var(--linger-ease-inout);
+}
+
+/* ═══ B5 · 弹层与抽屉 ═══════════════════════════════════════════════════════
+ *
+ * 先查清楚哪些**已经有** Vue transition 类，别重复定义——两套时长会打架。
+ * 已有的：`base-select-fade-*` `dropdown-*` `toast-pop-*` `ovm-expand-*`
+ * `ovm-card-list-*` `linger-ui-tooltip-fade-*` `cursor-notice-fade-*`
+ * `linger-ui-chat-toast-*`。抽屉本体（`.linger-ui-drawer` / `.drawer-panel`）也已经
+ * 自带 transform 滑入。所以这里只补遮罩的淡入与弹窗的缩放进场。 */
+
+/* **`.drawer-overlay` 不在这个名单里，这是踩过的坑，别加回来。** 它不用 v-if
+ * 挂载，而是常驻 DOM、靠 `opacity: 0` 藏着，显示时加状态类切到 1。给它挂上会保留
+ * 末帧的动画，等于把 `background:#0006` + `backdrop-filter:blur(2px)` 永久点亮——
+ * 整个界面糊上一层洗不掉的蒙层。它自己有 `transition: opacity .3s`，本来就不需要
+ * 这里帮忙。同类判定已经做进 `tools/motion-audit.cjs` 的第 5 道闸。
+ *
+ * `.linger-ui-ctx-overlay` / `.linger-ui-input-ctx-overlay` 也不在名单里：那两个是没有底色
+ * 的点击捕获层，淡入淡出都看不见，加了只是白占一条规则。 */
+.linger-ui-modal-overlay,
+.linger-ui-session-confirm-overlay,
+.ovm-sess-overlay,
+.ovm-kick-confirm-overlay,
+.cursor-account-notice-overlay {
+  animation: linger-fade var(--linger-dur-state) var(--linger-ease-inout) backwards;
+}
+
+.linger-ui-modal,
+.ovm-kick-confirm,
+.ovm-sess,
+.linger-ui-share-popover {
+  animation: linger-zoom var(--linger-dur-popup) var(--linger-ease) backwards;
+}
+
+/* 弹窗与抽屉里的分区**没有**做逐层浮上来的错峰进场。
+ * 那需要挂在 `.linger-ui-modal__body-inner > *` 这种通配子选择器上，而里面有哪些孩子、
+ * 有没有本来就用 opacity 藏着的，离线看不出来——闸也查不了通配选择器。刚在
+ * `.drawer-overlay` 上栽过一次，同一类风险不在没法验证的情况下再来一遍。 */
+
+.linger-ui-modal__close:active,
+.drawer-close-btn:active {
+  transform: scale(0.96);
+}
+
+/* 主题 / 背景 / 头像三组选项卡片。三者的悬停位移原本就有（前两个抬 1px，头像
+   放大到 1.05），过渡也列了 transform，这里只补按下态。写两遍类名的理由同上；
+   位移那一路要显式归零，否则按下时会同时保留 hover 的抬起，落点不明确。 */
+.linger-ui-theme-option.linger-ui-theme-option:active,
+.linger-ui-bg-option.linger-ui-bg-option:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.linger-ui-avatar-option.linger-ui-avatar-option:active {
+  transform: scale(0.98);
+}
+
+/* ═══ B6 · Cursor 管理 ══════════════════════════════════════════════════════ */
+
+/* 账号表格的行：原过渡只有 background。 */
+.account-table-row.account-table-row {
+  transition:
+    background var(--linger-dur-tap),
+    transform var(--linger-dur-tap) var(--linger-ease-inout);
+}
+
+.account-table-row:hover {
+  transform: translateX(2px);
+}
+
+.cursor-mng__header-btn:active,
+.cursor-mng__search-clear:active,
+.cursor-mng__install-hint-close:active {
+  transform: scale(0.96);
+}
+
+/* 概览卡自带 transform 过渡与 will-change，只差一个按下态。
+   `.ovm-card__pulse` 的发光动画归 perf-override 管，这里不碰。 */
+.ovm-card__expand:active {
+  transform: scale(0.96);
+}
+
+.ovm__term-filter-clear:active,
+.ovm-card__control-row button:active {
+  transform: scale(0.96);
+}
+
+/* 命令抽屉里的条目：`transition: all .2s` 已覆盖 transform。
+   拖拽中的那一条不参与悬停位移，否则会和拖影打架。 */
+.linger-ui-cmd-drawer__item:hover:not(.linger-ui-cmd-drawer__item--dragging) {
+  transform: translateX(2px);
+}
+
+.linger-ui-invite-item__copy:active {
+  transform: scale(0.96);
+}
+
+/* 分享徽标那颗不在这里：它自己已经有 `:hover{scale(1.2) rotate(-8deg)}` 与
+   `:active{scale(0.96)}`，是全应用少数几个动效做全了的控件之一。 */
+
+/* ═══ B7 · 批量面板 ═════════════════════════════════════════════════════════
+ *
+ * 以下整段迁自 `linger-panel.css`（原 945–1083 行），只把 `both` 改成了
+ * `backwards`，其余一字未改，动效从此只有这一个出口。
+ * 下面「B7 增补」那一节才是这一轮新加的。 */
+
+/* 窗口条：悬停抬 1px、按下压回去。原规则已有 border/background 过渡，这里补上
+   transform 那一路——写两遍类名是为了压过 `.ac-window[data-v-…]` 的 transition。 */
+.ac-window.ac-window {
+  transition:
+    border-color 0.14s,
+    background 0.14s,
+    transform var(--linger-dur-tap) var(--linger-ease-inout);
+}
+
+.ac-window:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.ac-window:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+/* 勾选那一格：选中时轻轻弹一下，让「点中了」有个落点。
+   scale 而不是改宽高，后者会触发整条的重排。 */
+.ac-window__check {
+  transition:
+    background var(--linger-dur-state) var(--linger-ease-inout),
+    border-color var(--linger-dur-state) var(--linger-ease-inout),
+    transform var(--linger-dur-state) var(--linger-ease);
+}
+
+.ac-window--selected .ac-window__check {
+  transform: scale(1.06);
+}
+
+/* 档位按钮 / 控制条按钮：原本切换是硬跳的。 */
+.ac-mode,
+.ac-controls button,
+.ac-task-action {
+  transition:
+    color var(--linger-dur-state) var(--linger-ease-inout),
+    background var(--linger-dur-state) var(--linger-ease-inout),
+    border-color var(--linger-dur-state) var(--linger-ease-inout),
+    transform var(--linger-dur-tap) var(--linger-ease-inout);
+}
+
+.ac-mode:active:not(:disabled),
+.ac-controls button:active:not(:disabled),
+.ac-task-action:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* 抽屉里的分区逐层浮上来。挂在 `.auto-chat` 的直接子元素上：这一层只在抽屉
+   打开时挂载一次，不像窗口/任务列表那样每 2-3 秒被轮询重画——那种地方加进场
+   动画，列表会跟着心跳一闪一闪。 */
+.auto-chat > * {
+  animation: linger-rise var(--linger-dur-enter) var(--linger-ease) backwards;
+}
+
+.auto-chat > :nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.auto-chat > :nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.auto-chat > :nth-child(n + 4) {
+  animation-delay: 120ms;
+}
+
+/* ── B7 增补：上一轮只覆盖了 .ac-window / .ac-mode / .ac-controls button /
+      .ac-task-action 四个，面板里其余控件仍然是硬跳的。 ─────────────────── */
+
+/* `.ac-stop-option` 在主样式里自带一条 transition，类名得写两遍才压得过；
+   另两个在主样式里没有 transition，单类即可。 */
+.ac-chip,
+.ac-history-row,
+.ac-stop-option.ac-stop-option {
+  transition:
+    color var(--linger-dur-state) var(--linger-ease-inout),
+    background var(--linger-dur-state) var(--linger-ease-inout),
+    border-color var(--linger-dur-state) var(--linger-ease-inout),
+    transform var(--linger-dur-tap) var(--linger-ease-inout);
+}
+
+.ac-chip:active:not(:disabled),
+.ac-stop-option:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.ac-history-row:hover:not(:disabled) {
+  transform: translateX(2px);
+}
+
+.ac-history-row:active:not(:disabled) {
+  transform: translateX(2px) scale(0.99);
+}
+
+/* 退款那一块的状态行与底栏：状态在几个色之间跳，给个过渡才看得出是同一条在变，
+   而不是换了一条。只过渡颜色，不动几何——它俩在布局里是固定高度的一行。 */
+.ac-refund__state,
+.ac-refund-bar,
+.ac-refund__badge,
+.ac-refund__dot,
+.ac-mirror__dot {
+  transition:
+    color var(--linger-dur-state) var(--linger-ease-inout),
+    background var(--linger-dur-state) var(--linger-ease-inout),
+    border-color var(--linger-dur-state) var(--linger-ease-inout);
+}
+
+/* 过程镜像面板展开时长出来。它是点了「过程」才挂载的，不在轮询重画的那条路上。 */
+.ac-mirror {
+  animation: linger-rise var(--linger-dur-state) var(--linger-ease) backwards;
+}
+
+/* ═══ 关停出口 ══════════════════════════════════════════════════════════════
+ *
+ * 两个出口都要认：系统级的「减少动态效果」，以及 perf-override.css 给重度卡顿留的
+ * `data-perf="max"` 兜底档。留 1ms 而不是 0，是因为有些实现会把 0s 当成「没设过渡」，
+ * 连带把 transitionend 也吞掉。 */
+
+@media (prefers-reduced-motion: reduce) {
+  .base-select__dropdown,
+  .linger-ui-session-ctx-menu,
+  .linger-ui-message-context-menu,
+  .linger-ui-input-ctx-menu,
+  .linger-ui-ctx-menu,
+  .linger-ui-sidebar-more-menu,
+  .linger-ui-skill-menu,
+  .linger-ui-composer__skill-menu,
+  .linger-ui-sidebar-retry-dialog,
+  .linger-ui-modal,
+  .linger-ui-modal-overlay,
+  .linger-ui-drawer-overlay,
+  .linger-ui-session-confirm-overlay,
+  .linger-ui-session-confirm-overlay .linger-ui-session-confirm__ok--busy::before,
+  .linger-ui-sidebar__list .linger-ui-sidebar__group-del--busy::before,
+  .ovm-sess,
+  .ovm-sess-overlay,
+  .ovm-kick-confirm,
+  .ovm-kick-confirm-overlay,
+  .cursor-account-notice-overlay,
+  .linger-ui-share-popover,
+  .auto-chat > *,
+  .ac-mirror {
+    animation: none !important;
+  }
+
+  .base-stepper__btn.base-stepper__btn,
+  .linger-ui-session-ctx-menu__item.linger-ui-session-ctx-menu__item,
+  .linger-ui-followup__chip.linger-ui-followup__chip,
+  .account-table-row.account-table-row,
+  .ac-window.ac-window,
+  .ac-window__check,
+  .ac-mode,
+  .ac-controls button,
+  .ac-task-action,
+  .ac-chip,
+  .ac-history-row,
+  .ac-stop-option.ac-stop-option {
+    transition-duration: 1ms !important;
+  }
+
+  /* 悬停位移整个取消：只是把指针放上去就让东西跑位，正是「减少动态效果」要挡的
+     那类。按下时的缩放留着——它已经被上面压到 1ms，等同即时，且只在真的按下去
+     的那一刻发生，不构成持续动态。 */
+  .linger-ui-sidebar__item:hover,
+  .linger-ui-sidebar__item:active,
+  .linger-ui-session-ctx-menu__item:hover,
+  .linger-ui-message-context-menu__item:hover,
+  .linger-ui-skill-menu__item:hover,
+  .linger-ui-followup__chip:hover,
+  .linger-ui-cmd-drawer__item:hover:not(.linger-ui-cmd-drawer__item--dragging),
+  .account-table-row:hover,
+  .ac-window:hover:not(:disabled),
+  .ac-window--selected .ac-window__check,
+  .ac-history-row:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+html[data-perf='max'] .base-select__dropdown,
+html[data-perf='max'] .linger-ui-session-ctx-menu,
+html[data-perf='max'] .linger-ui-message-context-menu,
+html[data-perf='max'] .linger-ui-input-ctx-menu,
+html[data-perf='max'] .linger-ui-ctx-menu,
+html[data-perf='max'] .linger-ui-sidebar-more-menu,
+html[data-perf='max'] .linger-ui-skill-menu,
+html[data-perf='max'] .linger-ui-composer__skill-menu,
+html[data-perf='max'] .linger-ui-sidebar-retry-dialog,
+html[data-perf='max'] .linger-ui-modal,
+html[data-perf='max'] .linger-ui-modal-overlay,
+html[data-perf='max'] .linger-ui-drawer-overlay,
+html[data-perf='max'] .linger-ui-session-confirm-overlay,
+html[data-perf='max'] .linger-ui-session-confirm-overlay .linger-ui-session-confirm__ok--busy::before,
+html[data-perf='max'] .linger-ui-sidebar__list .linger-ui-sidebar__group-del--busy::before,
+html[data-perf='max'] .ovm-sess,
+html[data-perf='max'] .ovm-sess-overlay,
+html[data-perf='max'] .ovm-kick-confirm,
+html[data-perf='max'] .ovm-kick-confirm-overlay,
+html[data-perf='max'] .cursor-account-notice-overlay,
+html[data-perf='max'] .linger-ui-share-popover,
+html[data-perf='max'] .auto-chat > *,
+html[data-perf='max'] .ac-mirror {
+  animation: none;
+}
+
+/* ── 聊天视图的过程镜像 ───────────────────────────────────────────────── */
+
+/* 这一块每 250 ms 跟着快照重画一次，所以**只动 opacity / transform**：
+   动尺寸会把整张消息列表一起 reflow，那是这里最贵的一件事。 */
+
+/* 步骤行、用户行不再做进场淡入。填充模式 both 会从透明度 0 起播；
+   快照一重挂这些行，整段过程就闪一下，看起来像页面刷新。 */
+.linger-ui-mirror__step,
+.linger-ui-mirror__you {
+  animation: none;
+}
+
+/* 状态点：`loading → completed` 是换 class，颜色过渡免费拿到，不再是硬跳。 */
+.linger-ui-mirror__dot {
+  transition: background-color 0.28s ease, opacity 0.28s ease;
+}
+
+/* 还在跑的那一步（工具没落定 / 思考还没给出时长）——呼吸。
+   不用旋转环是为了不改盒子尺寸：落定那一刻若从 9px 环缩回 6px 点，整行会抖一下。 */
+.linger-ui-mirror__step--busy .linger-ui-mirror__dot {
+  animation: lingerMirrorPulse 1.1s ease-in-out infinite;
+}
+
+/* 思考行把状态点藏了，呼吸改挂在灯泡上，否则「正在思考」完全静止。 */
+.linger-ui-mirror__step--think.linger-ui-mirror__step--busy .linger-ui-mirror__icon {
+  animation: lingerMirrorPulse 1.1s ease-in-out infinite;
+}
+
+/* 当前这一步（live 那一段的最后一行）：抬头轻微起伏，一眼看出「现在在这儿」。 */
+.linger-ui-mirror__step--active .linger-ui-mirror__label {
+  animation: lingerMirrorBreathe 2s ease-in-out infinite;
+}
+
+/* 独立那一份的抬头转圈。 */
+.linger-ui-mirror__spin {
+  animation: lingerMirrorSpin 0.7s linear infinite;
+}
+
+/* 折叠头的箭头：一个箭头转 90 度，比换图标平滑。 */
+.linger-ui-mirror__chevron {
+  transition: transform 0.18s ease;
+}
+
+.linger-ui-mirror__term-chevron {
+  flex: none;
+  color: var(--linger-ui-text-muted);
+  transition: transform 0.18s ease;
+}
+
+.linger-ui-mirror__term-chevron--open {
+  transform: rotate(180deg);
+}
+
+.linger-ui-mirror__head--open .linger-ui-mirror__chevron,
+.linger-ui-mirror__live-head--open .linger-ui-mirror__chevron {
+  transform: rotate(90deg);
+}
+
+/* 助手正文跟着流式更新整段重画。淡入会在每次重挂时从透明度 0 再播一遍。 */
+.linger-ui-mirror__reply {
+  animation: none;
+}
+
+/* 点开一步的展开体（差异块 / 终端块 / 引文块）：同一条淡入。
+   只动 opacity/transform，不做高度动画——既定取舍，高度要测量。 */
+.linger-ui-mirror__ebody {
+  animation: lingerMirrorStepIn 0.18s ease-out both;
+}
+
+/* 可展开行的 hover 底色平滑一点，别一格一格闪。 */
+.linger-ui-mirror__step--expandable {
+  transition: background-color 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .linger-ui-mirror__step,
+  .linger-ui-mirror__you,
+  .linger-ui-mirror__reply,
+  .linger-ui-mirror__ebody,
+  .linger-ui-mirror__step--busy .linger-ui-mirror__dot,
+  .linger-ui-mirror__step--think.linger-ui-mirror__step--busy .linger-ui-mirror__icon,
+  .linger-ui-mirror__step--active .linger-ui-mirror__label,
+  .linger-ui-mirror__spin {
+    animation: none !important;
+  }
+
+  .linger-ui-mirror__chevron,
+  .linger-ui-mirror__term-chevron,
+  .linger-ui-mirror__dot,
+  .linger-ui-mirror__step--expandable {
+    transition-duration: 1ms !important;
+  }
+}
+
+html[data-perf='max'] .linger-ui-mirror__step,
+html[data-perf='max'] .linger-ui-mirror__you,
+html[data-perf='max'] .linger-ui-mirror__reply,
+html[data-perf='max'] .linger-ui-mirror__ebody,
+html[data-perf='max'] .linger-ui-mirror__step--busy .linger-ui-mirror__dot,
+html[data-perf='max'] .linger-ui-mirror__step--think.linger-ui-mirror__step--busy .linger-ui-mirror__icon,
+html[data-perf='max'] .linger-ui-mirror__step--active .linger-ui-mirror__label {
+  animation: none;
+}
+
+@keyframes lingerMirrorStepIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lingerMirrorPulse {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.35);
+  }
+}
+
+@keyframes lingerMirrorBreathe {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes lingerMirrorSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ═══ B8 · 状态过渡补全（linger-shape 那一轮追加）═══════════════════════════════
+ *
+ * 这些类「状态会变、但变得很硬」——hover/选中时颜色直接跳。实测它们在主样式、
+ * base 层、本文件前面几节里都没有 transition，这里统一补上颜色过渡。
+ * **只设 transition（动效属性），颜色本身归主样式**，不越 linger-motion 的职责边界。
+ * 双写类名凑 (0,2,0) 稳过 `.foo[data-v]`；本就无 transition，单类也够，双写是保险。
+ *
+ * 说明：`.linger-ui-composer__queue-actions` 的显隐仍走它自己的 display 切换，这里**不碰**
+ * ——display 不可过渡，且改成 visibility 会让按钮组常驻占位、压窄 flex:1 的文本区。
+ * 只给按钮 `.linger-ui-composer__queue-btn` 补颜色过渡即可。 */
+
+.linger-ui-sidebar__item-title.linger-ui-sidebar__item-title,
+.linger-ui-sidebar__action.linger-ui-sidebar__action,
+.linger-ui-sidebar__search-close.linger-ui-sidebar__search-close,
+.linger-ui-sidebar__batch-btn--danger.linger-ui-sidebar__batch-btn--danger,
+.linger-ui-sidebar-more-menu__item--create.linger-ui-sidebar-more-menu__item--create,
+.linger-ui-sidebar-more-menu__item--manage.linger-ui-sidebar-more-menu__item--manage,
+.linger-ui-sidebar-more-menu__item--clear.linger-ui-sidebar-more-menu__item--clear,
+.linger-ui-sidebar-more-menu__item--offline.linger-ui-sidebar-more-menu__item--offline,
+.linger-ui-sidebar-more-menu__item--cursor.linger-ui-sidebar-more-menu__item--cursor,
+.linger-ui-sidebar-more-menu__item--cursor-inactive.linger-ui-sidebar-more-menu__item--cursor-inactive,
+.linger-ui-message-context-menu__item.linger-ui-message-context-menu__item,
+.linger-ui-input-ctx-menu.linger-ui-input-ctx-menu,
+.linger-ui-composer__queue-btn.linger-ui-composer__queue-btn,
+.linger-ui-history-load-more.linger-ui-history-load-more,
+.linger-ui-chip.linger-ui-chip,
+.base-button--text.base-button--text {
+  transition:
+    background var(--linger-dur-state) var(--linger-ease-inout),
+    color var(--linger-dur-state) var(--linger-ease-inout),
+    border-color var(--linger-dur-state) var(--linger-ease-inout);
+}
+
+/* 内联文件/技能标签的移除钮：它俩靠 opacity 显隐 + 颜色变，过渡带上 opacity。 */
+.linger-ui-inline-file-chip__remove.linger-ui-inline-file-chip__remove,
+.linger-ui-inline-skill-chip__remove.linger-ui-inline-skill-chip__remove {
+  transition:
+    opacity var(--linger-dur-tap) var(--linger-ease-inout),
+    color var(--linger-dur-tap) var(--linger-ease-inout);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .linger-ui-sidebar__item-title.linger-ui-sidebar__item-title,
+  .linger-ui-sidebar__action.linger-ui-sidebar__action,
+  .linger-ui-sidebar__search-close.linger-ui-sidebar__search-close,
+  .linger-ui-sidebar__batch-btn--danger.linger-ui-sidebar__batch-btn--danger,
+  .linger-ui-sidebar-more-menu__item--create.linger-ui-sidebar-more-menu__item--create,
+  .linger-ui-sidebar-more-menu__item--manage.linger-ui-sidebar-more-menu__item--manage,
+  .linger-ui-sidebar-more-menu__item--clear.linger-ui-sidebar-more-menu__item--clear,
+  .linger-ui-sidebar-more-menu__item--offline.linger-ui-sidebar-more-menu__item--offline,
+  .linger-ui-sidebar-more-menu__item--cursor.linger-ui-sidebar-more-menu__item--cursor,
+  .linger-ui-sidebar-more-menu__item--cursor-inactive.linger-ui-sidebar-more-menu__item--cursor-inactive,
+  .linger-ui-message-context-menu__item.linger-ui-message-context-menu__item,
+  .linger-ui-input-ctx-menu.linger-ui-input-ctx-menu,
+  .linger-ui-composer__queue-btn.linger-ui-composer__queue-btn,
+  .linger-ui-history-load-more.linger-ui-history-load-more,
+  .linger-ui-chip.linger-ui-chip,
+  .base-button--text.base-button--text,
+  .linger-ui-inline-file-chip__remove.linger-ui-inline-file-chip__remove,
+  .linger-ui-inline-skill-chip__remove.linger-ui-inline-skill-chip__remove,
+  .linger-ui-composer__send-inline--busy .linger-send-spin,
+  .linger-ui-composer__send-inline--busy .linger-send-stop {
+    transition-duration: 1ms !important;
+  }
+}
+
+html[data-perf='max'] .linger-ui-sidebar__item-title.linger-ui-sidebar__item-title,
+html[data-perf='max'] .linger-ui-sidebar__action.linger-ui-sidebar__action,
+html[data-perf='max'] .linger-ui-sidebar__search-close.linger-ui-sidebar__search-close,
+html[data-perf='max'] .linger-ui-sidebar__batch-btn--danger.linger-ui-sidebar__batch-btn--danger,
+html[data-perf='max'] .linger-ui-sidebar-more-menu__item--create.linger-ui-sidebar-more-menu__item--create,
+html[data-perf='max'] .linger-ui-sidebar-more-menu__item--manage.linger-ui-sidebar-more-menu__item--manage,
+html[data-perf='max'] .linger-ui-sidebar-more-menu__item--clear.linger-ui-sidebar-more-menu__item--clear,
+html[data-perf='max'] .linger-ui-sidebar-more-menu__item--offline.linger-ui-sidebar-more-menu__item--offline,
+html[data-perf='max'] .linger-ui-sidebar-more-menu__item--cursor.linger-ui-sidebar-more-menu__item--cursor,
+html[data-perf='max'] .linger-ui-sidebar-more-menu__item--cursor-inactive.linger-ui-sidebar-more-menu__item--cursor-inactive,
+html[data-perf='max'] .linger-ui-message-context-menu__item.linger-ui-message-context-menu__item,
+html[data-perf='max'] .linger-ui-input-ctx-menu.linger-ui-input-ctx-menu,
+html[data-perf='max'] .linger-ui-composer__queue-btn.linger-ui-composer__queue-btn,
+html[data-perf='max'] .linger-ui-history-load-more.linger-ui-history-load-more,
+html[data-perf='max'] .linger-ui-chip.linger-ui-chip,
+html[data-perf='max'] .base-button--text.base-button--text,
+html[data-perf='max'] .linger-ui-inline-file-chip__remove.linger-ui-inline-file-chip__remove,
+html[data-perf='max'] .linger-ui-inline-skill-chip__remove.linger-ui-inline-skill-chip__remove,
+html[data-perf='max'] .linger-ui-composer__send-inline--busy .linger-send-spin,
+html[data-perf='max'] .linger-ui-composer__send-inline--busy .linger-send-stop {
+  transition-duration: 1ms;
+}
+/* ═══ B8 END ════════════════════════════════════════════════════════════════ */
+/* [linger-mirror-ui-20260930] redesigned in-bubble thinking/execute cards */
+@keyframes linger-ui-mirror-step-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes linger-ui-mirror-expand {
+  from { opacity: 0.35; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes linger-ui-mirror-peek-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.linger-ui-mirror--inbubble .linger-ui-mirror__step,
+.linger-ui-mirror--inbubble .linger-ui-mirror__ebody,
+.linger-ui-mirror--inbubble .linger-ui-mirror__term--inline,
+.linger-ui-mirror--inbubble .linger-ui-mirror__filecard--inline {
+  animation: none;
+}
+/* Buttons use their hover/selected states without a focus outline. */
+:is(button, summary, [role="button"], a[href]):focus { outline: none !important; box-shadow: none !important; }
+
+/* file-peek uses linger-ui-mirror-peek-in from linger-panel.css only (avoid double anim). */
+.linger-ui-mirror--inbubble .linger-ui-mirror__term-chevron {
+  transition: transform 180ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .linger-ui-mirror--inbubble .linger-ui-mirror__step,
+  .linger-ui-mirror--inbubble .linger-ui-mirror__ebody,
+  .linger-ui-mirror--inbubble .linger-ui-mirror__term--inline,
+  .linger-ui-mirror--inbubble .linger-ui-mirror__filecard--inline,
+  .linger-ui-mirror--inbubble .linger-ui-mirror__file-preview,
+  .linger-ui-mirror--inbubble .linger-ui-mirror__file-peek,
+  .linger-ui-mirror__file-reveal {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+
+/* Avatar stickers: the original flexible wrapping remains usable in narrow dialogs. */
+.linger-avatar-library .linger-ui-avatar-option {
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent);
+  outline-offset: 2px;
+}
+.linger-avatar-library .linger-ui-avatar-option.active {
+  outline: 2px solid var(--linger-ui-primary, currentColor);
+}
+.linger-avatar-library .linger-ui-avatar-option:focus-visible {
+  outline: 2px dashed var(--linger-ui-primary, currentColor);
+}

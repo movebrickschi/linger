@@ -1,0 +1,452 @@
+/* ---------------------------------------------------------------------------
+ * linger-shape.css — 形状与降噪层（linger 追加，非 linger 原始产物）
+ *
+ * 这一份管「圆不圆、有没有多余的线」，是纯**静止态表现**补丁。它和另外两份追加层
+ * 的分工是：
+ *   · linger-motion.css  —— 怎么动（过渡、进场、按下态、焦点环）
+ *   · linger-panel.css   —— 批量面板的布局与配色（.ac-* 那一套）
+ *   · linger-shape.css   —— 本文件：全应用的圆角档位 + 边框降噪 + 命中区 + 去线与层次
+ *
+ * 想整体回滚：摘掉 index.html 里引本文件的那一行 <link> 即可（仍需重新
+ * `cargo tauri build`，因为前端资源编译进二进制）。内部按 Step 分区，每区带
+ * 起止标记，可单独删某一段。
+ *
+ * ── 四条硬约束（抄自 linger-motion.css 顶部那份血泪注释，对本文件同样成立）──────
+ *
+ * 1. **只改「看起来怎么样」，不改「它是什么、在哪、能不能点」。** 允许碰：
+ *    border-radius / border-color / background / box-shadow / color / outline*。
+ *    禁止碰：display / position / overflow / width / height / margin / padding /
+ *    flex* / grid* / z-index / pointer-events / visibility / content —— 这些一碰
+ *    就可能改变布局或行为。唯一例外是 Step I1 命中区，它必须在**伪元素**上写
+ *    position/inset/content，圈在带标记的独立区段里。`tools/motion-audit.cjs` 的
+ *    第五道闸按这份白名单校验，改完请跑一遍。
+ *
+ * 2. **降噪只改 border-color，不改 border-width。** 改宽度会让盒子尺寸跳 2px，
+ *    引发相邻元素位移。控件常态无边框用 `border-color: transparent`，不用
+ *    `border: none`，正是为了保住 1px 的盒模型占位。
+ *
+ * 3. **静态阴影可以用，动画阴影不行。** perf-override.css 那份审计针对的是
+ *    box-shadow 上的**常驻动画**（每帧重新光栅化）。静态 box-shadow 只在光栅化时
+ *    算一次，不在红线内。所以这里放心用阴影托层级，但绝不让阴影进 transition。
+ *
+ * 4. **不写 !important，靠双写类名取胜。** 主样式是 `.foo[data-v-xxx]` (0,2,0)，
+ *    覆盖层单类 (0,1,0) 压不过；把类名写两遍 `.foo.foo` 凑到 (0,2,0) 同分，再靠
+ *    index.html 里排在最后取胜。data-v-* 会随重新打包变，不能照抄进选择器。
+ *
+ * ── 两个不碰的东西（查过，碰了就是跨主题回归）──────────────────────────────────
+ *
+ * · `--linger-ui-*-bg` 令牌（sidebar-bg / composer-bg / main-bg / main-header-bg）：
+ *   CSS 里查不到定义，是 colorTheme-*.js 按主题运行时注入的。容器之间的分隔本来就
+ *   由它们的色差承担，所以 Step 3 / Step 4 去线**只删边框、绝不给容器换底**。
+ *   Step 4 唯一改背景的是输入卡片与代码块，都是 color-mix 叠在所在令牌之上的相对色，
+ *   跟随主题不写死。
+ * · 聊天背景图：只挂在 `.linger-ui-main__body-wrapper:before` 的 background-image 上，
+ *   与本文件动的任何选择器都不搭界。
+ * ------------------------------------------------------------------------- */
+
+/* ═══ Step 1 · 设计令牌 ══════════════════════════════════════════════════════
+ *
+ * 圆角走变量的那约 79 处，改这一处就一起上抬一档（实测这些变量**只**用在
+ * border-radius 上，没有被复用成 padding/gap，所以纯视觉、零功能风险）。
+ *
+ * 令牌定义在 `[data-v-16f19d09]:root` (0,2,0) 上，这里用 `:root:root` 同分，靠加载
+ * 顺序取胜——不写死 data-v。
+ *
+ * `--linger-ui-radius-md` 是修 bug：全表搜不到定义，却被引用 6 次，其中 3 处裸
+ * `var(--linger-ui-radius-md)`（.linger-ui-access-gate__public-note / __account /
+ * .cursor-agent-cleanup__row）当前渲染成直角。补上定义后它们变圆，是修复不是回归。 */
+
+:root:root {
+  --linger-ui-radius-xs: 6px;   /* 新增：给原本 2–3px 的小徽标/标签 */
+  --linger-ui-radius-sm: 10px;  /* 6px → 10px */
+  --linger-ui-radius: 12px;     /* 8px → 12px */
+  --linger-ui-radius-md: 12px;  /* 未定义 → 12px（修掉 3 处直角） */
+  --linger-ui-radius-lg: 16px;  /* 12px → 16px */
+  --linger-ui-radius-xl: 20px;  /* 新增：给弹窗与抽屉 */
+  --linger-ui-hairline: #ffffff0a; /* 新增：比 --linger-ui-border(#ffffff14) 更淡一档，
+                                  给 Step 3 的容器描边与去线兜底用 */
+}
+/* ═══ Step 1 END ════════════════════════════════════════════════════════════ */
+
+/* ═══ Step 2 · 硬编码圆角映射 ════════════════════════════════════════════════
+ *
+ * 核心区里不走变量、写死 px 的那些，逐条上抬到「控件 8–12 / 容器 12–16」。
+ * 全部双写类名凑 (0,2,0)，靠加载顺序压过主样式的 `.foo[data-v]`。
+ *
+ * 跳过（碰了就毁形状 / 需要 !important / 属装饰）：
+ *   · .base-switch__core（20px 是药丸开关轨道）
+ *   · .linger-ui-composer__progress / __progress-bar（1px 是细条圆头）
+ *   · .linger-ui-cmd-drawer__item--drop-*（2px 是拖放位置指示器伪元素）
+ *   · .linger-ui-inline-file-chip__icon（14px 微图标，撑圆了难看）
+ *   · .linger-ui-bubble-body .linger-ui-inline-*-chip（4px!important，覆盖要 !important）
+ *   · .linger-ui-bubble-body pre/code（代码块走 --linger-ui-radius* 变量，Step 1 已管） */
+
+/* 按钮：保持「小 6 / 常 8 / 大 10」的尺寸比例，整体上抬一档。
+ * --small / --large 必须排在 .base-button 之后：三者同为 (0,2,0)，同分靠源码顺序，
+ * 排后面才不会被 .base-button 的 12px 盖掉。 */
+.base-button.base-button { border-radius: 12px; }
+.base-button--small.base-button--small { border-radius: 10px; }
+.base-button--large.base-button--large { border-radius: 14px; }
+
+/* 输入框与搜索框：圆一点对「现代感」贡献最大。 */
+.linger-ui-composer__input-wrap.linger-ui-composer__input-wrap { border-radius: 12px; }
+.linger-ui-sidebar__search-bar.linger-ui-sidebar__search-bar { border-radius: 10px; }
+.linger-ui-sidebar__rename-input.linger-ui-sidebar__rename-input { border-radius: 8px; }
+
+/* 图标按钮 / 小控件：统一到 8px。 */
+.linger-ui-sidebar__action.linger-ui-sidebar__action,
+.linger-ui-sidebar__toggle.linger-ui-sidebar__toggle,
+.linger-ui-sidebar__groups-toggle.linger-ui-sidebar__groups-toggle,
+.linger-ui-sidebar__search-close.linger-ui-sidebar__search-close,
+.linger-ui-sidebar__batch-create.linger-ui-sidebar__batch-create,
+.linger-ui-sidebar__footer-icon-btn.linger-ui-sidebar__footer-icon-btn,
+.linger-ui-sidebar__batch-btn.linger-ui-sidebar__batch-btn,
+.linger-ui-sidebar__restore-btn.linger-ui-sidebar__restore-btn,
+.linger-ui-composer__queue-btn.linger-ui-composer__queue-btn,
+.linger-ui-composer__timer.linger-ui-composer__timer,
+.drawer-close-btn.drawer-close-btn,
+.linger-ui-history-load-more.linger-ui-history-load-more { border-radius: 8px; }
+
+/* 菜单项 / 下拉选项：8px。 */
+.base-select__option.base-select__option,
+.linger-ui-session-ctx-menu__item.linger-ui-session-ctx-menu__item { border-radius: 8px; }
+
+/* 勾选框：只轻微上抬，别抬成圆形（16px 的盒子给 8px 就快成圆了）。 */
+.base-checkbox__inner.base-checkbox__inner { border-radius: 6px; }
+
+/* 中等卡片 / 浮层：12px。 */
+.linger-ui-session-ctx-menu.linger-ui-session-ctx-menu,
+.linger-ui-sidebar-retry-dialog__target.linger-ui-sidebar-retry-dialog__target,
+.linger-ui-chat-toast__avatar.linger-ui-chat-toast__avatar,
+.linger-ui-share-popover__cta.linger-ui-share-popover__cta,
+.linger-ui-toast-alert.linger-ui-toast-alert { border-radius: 12px; }
+
+/* 命令抽屉里那排操作按钮的底板：6 → 10。 */
+.linger-ui-cmd-drawer__actions.linger-ui-cmd-drawer__actions { border-radius: 10px; }
+
+/* 大浮层 / 卡片：16px。 */
+.linger-ui-share-popover.linger-ui-share-popover,
+.linger-ui-chat-toast.linger-ui-chat-toast { border-radius: 16px; }
+/* ═══ Step 2 END ════════════════════════════════════════════════════════════ */
+
+/* ═══ Step I1 · 命中区扩大（交互优化）══════════════════════════════════════════
+ *
+ * 把过小的可点区域撑到 ~30–32px，**视觉尺寸一个像素都不改**：用透明 `::after`
+ * 负 inset 往外扩，点击落在 `::after` 上等同点在按钮本身（伪元素是宿主的一部分，
+ * 命中判定归宿主，原有点击逻辑不受影响）。
+ *
+ * 这是本文件第 1 条约束的**唯一例外**：需要在伪元素上写 content/position/inset。
+ * motion-audit 第五道闸对 `::after` 选择器放行这几个属性。
+ *
+ * ── 两条安全线（都实测过，不是拍脑袋）──
+ * 1. **只扩隔离按钮，成组的按钮不扩。** 命中区扩过头会盖住相邻按钮、把点击抢过来；
+ *    要是相邻的是「删除」这类破坏性操作就是事故。实测 `.linger-ui-sidebar__item-actions`
+ *    只有 4px gap、`.tree-header__actions` 只有 2px gap，这两组里的
+ *    `.linger-ui-sidebar__action` / `.tree-header__btn` / `.node-add-btn` **一律不扩**
+ *    （留待真机确认间距后再单独处理）。扩展量一律 ≤ 间隙，确保不与相邻**按钮**重叠；
+ *    盖住相邻的非交互元素（状态文字等）无所谓。
+ * 2. **标题栏用 `::after` 而不是 padding。** 全局 `box-sizing: border-box`，给固定
+ *    宽高的按钮加 padding 会把图标挤没。`.linger-ui-titlebar__btn` 本就 position:relative、
+ *    装在 `-webkit-app-region:no-drag` 且 `gap:12px` 的 `.linger-ui-titlebar__actions` 里
+ *    （在栏最右侧）——`::after` 扩 6px 正好填满 12px 间隙不溢出，且始终待在 no-drag
+ *    容器内，不会吃掉标题栏中段的可拖拽区。真机仍需确认「按钮旁能拖动移窗」。 */
+
+/* 需要建立定位上下文的（原本 position:static）。已是 relative/absolute 的
+   titlebar__btn / chat-toast__close / share-badge__btn 不在此列。 */
+.linger-ui-sidebar__toggle.linger-ui-sidebar__toggle,
+.linger-ui-sidebar__item-retry-stop.linger-ui-sidebar__item-retry-stop,
+.auto-chat-drawer__close.auto-chat-drawer__close,
+.fav-del-btn.fav-del-btn {
+  position: relative;
+}
+
+.linger-ui-titlebar__btn.linger-ui-titlebar__btn::after { content: ''; position: absolute; inset: -6px; }
+.linger-ui-chat-toast__close.linger-ui-chat-toast__close::after { content: ''; position: absolute; inset: -7px; }
+.linger-ui-sidebar__toggle.linger-ui-sidebar__toggle::after { content: ''; position: absolute; inset: -4px; }
+.linger-ui-sidebar__item-retry-stop.linger-ui-sidebar__item-retry-stop::after { content: ''; position: absolute; inset: -5px; }
+.linger-ui-share-badge__btn.linger-ui-share-badge__btn::after { content: ''; position: absolute; inset: -5px; }
+.auto-chat-drawer__close.auto-chat-drawer__close::after { content: ''; position: absolute; inset: -3px; }
+.fav-del-btn.fav-del-btn::after { content: ''; position: absolute; inset: -6px; }
+/* ═══ Step I1 END ═══════════════════════════════════════════════════════════ */
+
+/* ═══ Step 3 · 边框降噪 ══════════════════════════════════════════════════════
+ *
+ * 核心手法：把边框**颜色**降到 --linger-ui-hairline（4% 白，原 --linger-ui-border 是 8%），
+ * 只改 border-color / border-<side>-color，**不改 border-width**（改宽度会让盒子尺寸
+ * 跳 2px）。降到 hairline 而不是直接删，是最安全的降噪：线不会消失（区块永远分得清）、
+ * 也不会让相邻区块糊在一起，同时"线条太多"的观感大幅减轻。
+ *
+ * 全部双写类名凑 (0,2,0)，压过主样式的 `.foo[data-v]`（实测这些规则都是 (0,2,0)）。 */
+
+/* ── A 类 · 结构分隔线 ────────────────────────────────────────────────────
+ * 侧栏/头/脚、输入区顶边、抽屉头这些长分隔线，是"线条太多"最主要的来源。
+ * 第一版只降到 hairline 当"保险线"；后来把 7 套主题的 -bg 令牌全部解出来核过：
+ * 侧栏 / 头部 / 输入区的底色与聊天正文**全部不同**（最淡的黑金 / 霓绿也差 5–6/255），
+ * 分隔本来就由色阶承担，于是这里改成 transparent 全去。仍只改颜色不改宽度，
+ * 盒子尺寸不跳。色差最淡的两套主题由 Step 4 正文井的向内阴影兜底。
+ * 只有步进器中段那两条留 hairline：它是一个控件内部的分格，不是布局线。 */
+.linger-ui-sidebar.linger-ui-sidebar { border-right-color: transparent; }
+.linger-ui-sidebar__header.linger-ui-sidebar__header { border-bottom-color: transparent; }
+.linger-ui-sidebar__footer.linger-ui-sidebar__footer { border-top-color: transparent; }
+.linger-ui-composer.linger-ui-composer { border-top-color: transparent; }
+.linger-ui-composer__account.linger-ui-composer__account { border-left-color: transparent; }
+.drawer-header.drawer-header { border-bottom-color: transparent; }
+.base-stepper__input.base-stepper__input {
+  border-left-color: var(--linger-ui-hairline);
+  border-right-color: var(--linger-ui-hairline);
+}
+
+/* ── B 类 · 容器 / 浮层描边 ───────────────────────────────────────────────
+ * 下拉、右键菜单、toast、tabs、恢复对话框：降边框到 hairline。
+ * 这几个多数**本就有阴影**（靠阴影浮起来），所以这里**不碰 box-shadow**，免得
+ * 覆盖掉已有的好阴影。
+ * 跳过 .linger-ui-share-popover：它的边是主题色强调边（primary .3），是刻意设计，不动。 */
+.base-select__dropdown.base-select__dropdown,
+.linger-ui-message-context-menu.linger-ui-message-context-menu,
+.linger-ui-input-ctx-menu.linger-ui-input-ctx-menu,
+.linger-ui-toast-alert.linger-ui-toast-alert,
+.linger-ui-chat-toast.linger-ui-chat-toast,
+.linger-ui-sidebar-retry-dialog__target.linger-ui-sidebar-retry-dialog__target,
+.base-tabs.base-tabs {
+  border-color: var(--linger-ui-hairline);
+}
+
+/* ── C 类 · 控件描边 ──────────────────────────────────────────────────────
+ * 分两档。表单控件（输入框/文本域/下拉触发器/步进器/单选）静态降到 hairline：
+ * 它们多半躺在抽屉里的表单上，留一圈极淡的边当"这里能填"的提示。
+ * 宽度保持 1px（改 0 会让盒子跳 2px）。
+ * 交互反馈：select__trigger / radio / search-bar / input-wrap / batch-btn /
+ * footer-icon-btn / restore-btn 本就有 hover|focus 的 accent 边（(0,3,0)，会自动
+ * 压过这里的静态态）；只有 base-input / base-textarea / base-stepper 缺，补个
+ * :focus-within accent 保持一致的聚焦反馈。 */
+.base-input.base-input,
+.base-textarea.base-textarea,
+.base-select__trigger.base-select__trigger,
+.base-stepper.base-stepper,
+.base-radio__inner.base-radio__inner {
+  border-color: var(--linger-ui-hairline);
+}
+
+/* 主窗口里的控件（侧栏搜索框 / 三个侧栏按钮 / 输入卡片 / 回底部按钮）直接无边：
+ * 每个都有自己的底色（--linger-ui-bg / --linger-ui-surface-2 / 主题色 5% 叠底），在所在区块
+ * 上本就分得出来，边只是多一圈线。hover / focus 的 accent 边不受影响。 */
+.linger-ui-sidebar__search-bar.linger-ui-sidebar__search-bar,
+.linger-ui-sidebar__restore-btn.linger-ui-sidebar__restore-btn,
+.linger-ui-sidebar__footer-icon-btn.linger-ui-sidebar__footer-icon-btn,
+.linger-ui-sidebar__batch-btn.linger-ui-sidebar__batch-btn,
+.linger-ui-composer__input-wrap.linger-ui-composer__input-wrap,
+.linger-ui-scroll-bottom-btn.linger-ui-scroll-bottom-btn {
+  border-color: transparent;
+}
+
+.base-input.base-input:focus-within,
+.base-textarea.base-textarea:focus-within,
+.base-stepper.base-stepper:focus-within {
+  border-color: var(--linger-ui-accent);
+}
+/* ═══ Step 3 END ════════════════════════════════════════════════════════════ */
+
+/* ═══ Step 4 · 去线与层次 ════════════════════════════════════════════════════
+ *
+ * Step 3 只覆盖到了侧栏和输入区；标题栏底边、聊天区头部底边、抽屉三条边、文件树左边
+ * 这几条最长的分隔线一直原样留着——这一段把它们全部置透明，然后用**不产生线**的手法
+ * 把层次补回来：正文井的向内阴影、浮起的输入卡片、靠色阶分出来的代码块。
+ *
+ * 分区靠什么：7 套主题里侧栏 / 头部 / 输入区的底色令牌与聊天正文全部不同（见 Step 3
+ * A 类注释），去线之后布局天然是「一圈略亮的框围着略暗的正文井」。
+ *
+ * 三段各带起止标记：4A 结构线、4B 层次、4C 打磨。4C 是主观项，可单独删。 */
+
+/* ── 4A · 结构线全去 ──────────────────────────────────────────────────────
+ * 抽屉本就有 --linger-ui-shadow-drawer 大阴影托着，边是多余的。
+ * .linger-ui-drawer.auto-chat-drawer / .settings-drawer 那些 (0,3,0) 的钩子只改
+ * 背景与内边距，不碰边，不会把这里压回去。 */
+.linger-ui-titlebar.linger-ui-titlebar { border-bottom-color: transparent; }
+.linger-ui-main__header.linger-ui-main__header { border-bottom-color: transparent; }
+.linger-ui-main__filetree.linger-ui-main__filetree { border-left-color: transparent; }
+.linger-ui-drawer.linger-ui-drawer { border-left-color: transparent; }
+.linger-ui-drawer__header.linger-ui-drawer__header { border-bottom-color: transparent; }
+.linger-ui-drawer__footer.linger-ui-drawer__footer { border-top-color: transparent; }
+.auto-chat-drawer__header.auto-chat-drawer__header { border-bottom-color: transparent; }
+.ac-controls.ac-controls { border-top-color: transparent; }
+
+/* 修一处 Step 3 带来的回归：拖文件进输入区时主样式把顶边换成 2px dashed accent，
+ * 但 `.linger-ui-composer--dragover[data-v]` 与 Step 3 的 `.linger-ui-composer.linger-ui-composer`
+ * 同为 (0,2,0)、后者后加载，提示边一直被压成 hairline / transparent。这条排在它之后，
+ * 同分靠源码顺序赢回来。 */
+.linger-ui-composer.linger-ui-composer--dragover { border-top-color: var(--linger-ui-accent); }
+/* ── 4A END ── */
+
+/* ── 4B · 用层次代替线 ────────────────────────────────────────────────────── */
+
+/* 正文井：顶 / 底 / 左三面向内的柔和阴影，分别对应头部、输入区、侧栏压过来的那一点
+ * 分量。颜色取 shell-bg 混 45% 透明：暗色主题里 shell-bg 是全局最深的一档，阴影有分量；
+ * 浅色主题 shell-bg 与正文几乎同色，阴影自然消失——浅色主题白 vs 浅灰的色差本来就够。
+ * 负 spread 把阴影收在边缘 8px 左右，不会糊到气泡上。
+ * body-wrapper 有 isolation:isolate，背景图伪元素 (z 0) 与滚动区 (z 1) 都在它的
+ * 背景层之上，阴影只会被有背景图的用户部分遮住，不影响任何交互。
+ * 有推荐芯片时底边暗带会贴在芯片上，像输入框上又多了一道线，那种情况在文件末尾拿掉底边。 */
+.linger-ui-main__body-wrapper.linger-ui-main__body-wrapper {
+  box-shadow:
+    inset 0 16px 28px -20px color-mix(in srgb, var(--linger-ui-shell-bg) 45%, transparent),
+    inset 0 -16px 28px -20px color-mix(in srgb, var(--linger-ui-shell-bg) 45%, transparent),
+    inset 16px 0 28px -20px color-mix(in srgb, var(--linger-ui-shell-bg) 45%, transparent);
+}
+
+/* 输入框：从「带边的凹槽」变成「浮起的卡片」。底色拿文字色 5% 叠在输入区底色上——
+ * 暗色主题比带子亮一点、浅色主题比带子灰一点，两边都分得出来，不需要边。
+ * 阴影是静态的（主样式的 transition 只有 border-color，不会带上它）。
+ * 聚焦：1px accent 实线换成半透明 accent 边 + 3px 柔光环。(0,3,0) 与主样式的
+ * `.linger-ui-composer__input-wrap[data-v]:focus-within` 同分，后加载取胜。
+ * 圆角 12 → 16 是覆盖 Step 2 里自己那条（同分，源码顺序在后）。 */
+.linger-ui-composer__input-wrap.linger-ui-composer__input-wrap {
+  background: color-mix(in srgb, var(--linger-ui-text) 5%, var(--linger-ui-composer-bg));
+  box-shadow: var(--linger-ui-shadow-sm);
+  border-radius: 16px;
+}
+.linger-ui-composer__input-wrap.linger-ui-composer__input-wrap:focus-within {
+  border-color: var(--linger-ui-accent-medium);
+  box-shadow: var(--linger-ui-shadow-sm), 0 0 0 3px var(--linger-ui-accent-weak);
+}
+
+/* 代码块：现在的底色 --linger-ui-surface-2 与 AI 气泡**同色**，全靠那圈边才看得出是个块。
+ * 去边的同时换成"文字色 6% 透明"叠在气泡上——在暗色、浅色、甚至 accent 实色的用户
+ * 气泡里都能分出来，且不用再挑颜色。头部那条底边也去掉，语言名和复制按钮本就是
+ * muted 色，直接坐在代码上方即可。 */
+.linger-ui-bubble-body .linger-ui-code-block.linger-ui-code-block {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--linger-ui-text) 6%, transparent);
+}
+.linger-ui-bubble-body .linger-ui-code-block-header.linger-ui-code-block-header {
+  border-bottom-color: transparent;
+}
+/* ── 4B END ── */
+
+/* ── 4C · 打磨（主观项，可整段删）──────────────────────────────────────────── */
+
+/* 气泡圆角 10 → 14。小三角是 4px 边框三角，配 14px 圆角显旧，颜色置透明藏掉——
+ * 只改颜色，伪元素还在原位，不动布局。选择器对齐主样式的
+ * `.user .linger-ui-bubble-wrap[data-v]:before` (0,3,1)。 */
+.linger-ui-bubble-wrap.linger-ui-bubble-wrap { border-radius: 14px; }
+.linger-ui-msg-row.user .linger-ui-bubble-wrap::before { border-left-color: transparent; }
+.linger-ui-msg-row.assistant .linger-ui-bubble-wrap::before,
+.linger-ui-msg-row.system .linger-ui-bubble-wrap::before { border-right-color: transparent; }
+
+/* 用户气泡：accent 平涂改成 135° 柔光渐变（亮角 → 本色 → 暗角，各混 14% 黑白），
+ * 再托一层 accent 色晕。渐变与阴影都是静态的。 */
+/* 类名叠两遍：(0,4,0) 压过 Message `.user .linger-ui-bubble-wrap[data-v]` 的
+ * accent 平涂（(0,3,0)）。Vue 后注入 scoped 时平涂会赢，镜像无 scopeId
+ * 只吃渐变——同一句两只绿色就不一样。 */
+.linger-ui-msg-row.user.user .linger-ui-bubble-wrap.linger-ui-bubble-wrap {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--linger-ui-accent) 86%, #fff) 0%,
+    var(--linger-ui-accent) 55%,
+    color-mix(in srgb, var(--linger-ui-accent) 86%, #000) 100%
+  );
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--linger-ui-accent) 55%, transparent);
+}
+
+/* 头像 4 → 8px，跟 14px 的气泡一个语气。 */
+.linger-ui-avatar.linger-ui-avatar { border-radius: 8px; }
+
+/* 侧栏选中态那根 3px 竖条：选中行已经有 accent 15% 底 + accent 文字，竖条是第三个
+ * 信号，也是这一屏里最后一条"线"。伪元素留着，只把颜色抽掉。
+ * 主样式那条是 `.linger-ui-sidebar__item.active[data-v]:before`；motion-audit 把单冒号
+ * :before 记成伪类算 (0,4,0)，这里把 item 类叠两遍凑 (0,4,1)，两种算法下都压得过。 */
+.linger-ui-sidebar__list .linger-ui-sidebar__item.linger-ui-sidebar__item.active::before { background: transparent; }
+/* ── 4C END ── */
+/* ═══ Step 4 END ════════════════════════════════════════════════════════════ */
+
+/* ═══ Step 5 · 内容分割线再淡一档 ════════════════════════════════════════════
+ *
+ * Step 3/4 拿掉的是窗口骨架上的长线。聊天正文、表格、弹窗头尾、设置里一排排
+ * 卡片描边还是原浓度。这里只改颜色：重复出现的线淡到文字色 8% 左右，聚焦和
+ * 选中态的主题色边不动（那些规则特指度更高）。浅色主题同样用文字色混透明，
+ * 不写死白线。 */
+
+:root:root {
+  --linger-line: color-mix(in srgb, var(--linger-ui-text, #c9d1d9) 5%, transparent);
+}
+
+.linger-ui-bubble-body.linger-ui-bubble-body hr {
+  background: var(--linger-line);
+}
+.linger-ui-bubble-body.linger-ui-bubble-body th,
+.linger-ui-bubble-body.linger-ui-bubble-body td {
+  border-top-color: transparent;
+  border-left-color: transparent;
+  border-right-color: transparent;
+  border-bottom-color: var(--linger-line);
+}
+.linger-ui-bubble-body.linger-ui-bubble-body blockquote {
+  border-left-color: color-mix(in srgb, var(--linger-ui-text, #c9d1d9) 16%, transparent);
+}
+
+.linger-ui-modal.linger-ui-modal { border-color: var(--linger-line); }
+.linger-ui-modal__header.linger-ui-modal__header { border-bottom-color: var(--linger-line); }
+.linger-ui-modal__footer.linger-ui-modal__footer { border-top-color: var(--linger-line); }
+
+.fs-header.fs-header { border-bottom-color: var(--linger-line); }
+.account-card__footer.account-card__footer { border-top-color: var(--linger-line); }
+.linger-ui-broadcast__item.linger-ui-broadcast__item:not(:last-child) { border-bottom-color: var(--linger-line); }
+.transfer-session-list .session-item.session-item { border-bottom-color: var(--linger-line); }
+.account-table.account-table th,
+.usage-table.usage-table th,
+.ovm-sess__table.ovm-sess__table th,
+.ovm-sess__table.ovm-sess__table td { border-bottom-color: var(--linger-line); }
+
+.settings-rule-switches.settings-rule-switches,
+.linger-ui-bg-option.linger-ui-bg-option,
+.linger-ui-bg-opacity.linger-ui-bg-opacity,
+.linger-ui-theme-option.linger-ui-theme-option,
+.linger-ui-font-settings__input.linger-ui-font-settings__input,
+.linger-ui-font-settings__preview.linger-ui-font-settings__preview,
+.linger-ui-form-textarea.linger-ui-form-textarea,
+.linger-ui-form-select.linger-ui-form-select,
+.linger-ui-invite-item.linger-ui-invite-item,
+.linger-ui-server-status-card.linger-ui-server-status-card,
+.linger-ui-usage-lock-row.linger-ui-usage-lock-row,
+.linger-ui-unlock-input.linger-ui-unlock-input,
+.restore-session__item.restore-session__item,
+.settings-cursor-path__display.settings-cursor-path__display,
+.linger-ui-invite-filter__search.linger-ui-invite-filter__search {
+  border-color: var(--linger-line);
+}
+
+.linger-ui-composer__model-pop.linger-ui-composer__model-pop,
+.linger-ui-composer__model-select.linger-ui-composer__model-select,
+.linger-ui-composer__mode-pop.linger-ui-composer__mode-pop,
+.linger-ui-decision-overlay__card.linger-ui-decision-overlay__card {
+  border-color: var(--linger-line);
+}
+/* ═══ Step 5 END ════════════════════════════════════════════════════════════ */
+
+/* 文件预览抽屉关掉后仍铺满窗口。父级 pointer-events:none 挡不住 WebView 把
+   这层遮罩当成点击目标。没打开时直接拿掉命中。 */
+.file-viewer-drawer:not(.visible),
+.tutorial-drawer:not(.visible) {
+  display: none;
+}
+
+/* 推荐芯片画在本轮气泡下面。输入区顶边已经是透明的，但输入区底色和正文井不是一档，
+ * 交界仍是一整条横线。输入区改跟正文井同色，线没有了。拖文件时的提示底色仍走主样式。
+ * 只在最后一条就是推荐芯片时收空隙：用户气泡下面的「重发」是绝对定位，
+ * 要靠原来的行距和列表底边距才露得出来，不能连普通消息一起收。 */
+.linger-ui-composer.linger-ui-composer:not(.linger-ui-composer--dragover) {
+  background: var(--linger-ui-main-bg);
+}
+.linger-ui-main__body-wrapper.linger-ui-main__body-wrapper:has(.linger-ui-followup) {
+  box-shadow:
+    inset 0 16px 28px -20px color-mix(in srgb, var(--linger-ui-shell-bg) 45%, transparent),
+    inset 16px 0 28px -20px color-mix(in srgb, var(--linger-ui-shell-bg) 45%, transparent);
+}
+.linger-ui-msgs.linger-ui-msgs:has(.linger-ui-msg-row:last-child .linger-ui-followup) {
+  padding-bottom: 4px;
+}
+.linger-ui-msgs.linger-ui-msgs .linger-ui-msg-row:last-child:has(.linger-ui-followup) {
+  margin-bottom: 0;
+}
+.linger-ui-followup.linger-ui-followup {
+  margin: 8px 0 0;
+}

@@ -1,0 +1,394 @@
+/* PC presentation layer. Phone pages use separate resources under mobile/web.
+ * Keep theme/font preferences, native scrolling, menu geometry and all actions.
+ * Load after linger-shape.css. Removing its link rolls back this layer.
+ */
+/* History is inserted above the viewport; the pager owns keyed anchoring.
+ * A constant-height status row avoids a second shift when paging finishes. */
+.linger-ui-msgs { overflow-anchor: none; }
+.linger-ui-msgs .linger-chat-history {
+  box-sizing: border-box;
+  min-height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 2px 8px;
+  margin: 0 0 12px;
+  color: var(--linger-ui-text-muted);
+  font-size: var(--linger-ui-fs-11);
+  font-variant-numeric: tabular-nums;
+}
+.linger-chat-history__status { display: inline-flex; align-items: center; gap: 7px; }
+.linger-chat-history__status::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--linger-ui-accent);
+  opacity: .65;
+}
+.linger-chat-history[aria-busy="true"] .linger-chat-history__status::before {
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  background: transparent;
+  border: 1.5px solid var(--linger-ui-border);
+  border-top-color: var(--linger-ui-accent);
+  animation: linger-history-spin 700ms linear infinite;
+}
+.linger-ui-msgs .linger-chat-history button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--linger-ui-text-secondary, var(--linger-ui-text-muted));
+  min-height: 40px;
+  padding: 0 8px;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 7px;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.linger-ui-msgs .linger-chat-history .linger-chat-history__more { color: var(--linger-desktop-accent-ink, var(--linger-ui-text)); }
+.linger-ui-msgs .linger-chat-history button:hover:not(:disabled) {
+  background: var(--linger-ui-control-bg-hover);
+  color: var(--linger-ui-text);
+}
+.linger-ui-msgs .linger-chat-history button:focus-visible { outline: 2px solid var(--linger-ui-accent); outline-offset: 2px; }
+.linger-ui-msgs .linger-chat-history button:disabled { cursor: default; opacity: .5; }
+@keyframes linger-history-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .linger-chat-history[aria-busy="true"] .linger-chat-history__status::before { animation: none; }
+  .linger-ui-msgs .linger-chat-history button { transition: none; }
+}
+
+:root:root {
+  --linger-desktop-control-radius: 7px;
+  --linger-desktop-panel-radius: 12px;
+  --linger-desktop-rule: color-mix(in srgb, var(--linger-ui-text) 9%, transparent);
+  --linger-desktop-accent-ink: color-mix(in srgb, var(--linger-ui-text) 84%, var(--linger-ui-accent));
+}
+
+/* Soft primary actions need readable ink, including themes with a dark accent. */
+.linger-ui-sidebar .linger-ui-sidebar__new-session {
+  min-height: 40px;
+  border-radius: var(--linger-desktop-control-radius);
+  border-color: color-mix(in srgb, var(--linger-ui-accent) 30%, transparent);
+  background: color-mix(in srgb, var(--linger-ui-accent) 15%, var(--linger-ui-sidebar-bg, var(--linger-ui-bg)));
+  color: var(--linger-desktop-accent-ink);
+  font-weight: 600;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease;
+}
+.linger-ui-sidebar .linger-ui-sidebar__new-session:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--linger-ui-accent) 23%, var(--linger-ui-sidebar-bg, var(--linger-ui-bg)));
+  border-color: color-mix(in srgb, var(--linger-ui-accent) 48%, transparent);
+}
+.linger-ui-sidebar__list .linger-ui-sidebar__item.active .linger-ui-sidebar__item-title,
+.linger-ui-sidebar__list .linger-ui-sidebar__group-head--current .linger-ui-sidebar__group-name {
+  color: var(--linger-desktop-accent-ink);
+}
+
+/* A single control scale for the top bar. No controls are moved or hidden. */
+.linger-ui-titlebar .linger-ui-titlebar__actions { gap: 8px; padding-inline: 8px; }
+.linger-ui-titlebar .linger-ui-titlebar__status { gap: 6px; margin-left: 14px; }
+.linger-ui-titlebar :is(.linger-app-mode__select, .linger-ui-titlebar__network) .base-select__trigger,
+.linger-ui-titlebar .linger-titlebar-settings,
+.linger-ui-titlebar .linger-ui-status-btn.linger-ui-status-btn {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: var(--linger-desktop-control-radius);
+  border-color: transparent;
+  font-size: var(--linger-ui-fs-11);
+  font-weight: 500;
+  line-height: 1.2;
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+.linger-ui-titlebar :is(.linger-app-mode__select, .linger-ui-titlebar__network) .base-select__trigger,
+.linger-ui-titlebar .linger-titlebar-settings {
+  color: var(--linger-ui-text-secondary, var(--linger-ui-text-muted));
+  background: var(--linger-ui-control-bg);
+}
+.linger-ui-titlebar :is(.linger-app-mode__select, .linger-ui-titlebar__network) .base-select__trigger:hover,
+.linger-ui-titlebar .linger-titlebar-settings:hover {
+  color: var(--linger-ui-text);
+  background: var(--linger-ui-control-bg-hover);
+  border-color: var(--linger-desktop-rule);
+}
+.linger-ui-titlebar .linger-app-mode { gap: 6px; }
+.linger-ui-titlebar .linger-titlebar-settings { margin-left: 0; gap: 5px; }
+.linger-ui-titlebar .linger-app-mode__label { font-weight: 400; }
+.linger-ui-titlebar .linger-ui-titlebar__version { font-weight: 400; }
+.linger-ui-titlebar :is(.linger-titlebar-settings, .linger-ui-status-btn) > i {
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Messages and input fill the available conversation width with fixed gutters.
+ * Keep the native viewport, scroll anchors and streaming follow behavior.
+ */
+.linger-ui-msgs > .linger-ui-msg-row {
+  width: 100%;
+  max-width: 100%;
+  margin-inline: 0;
+  margin-bottom: 16px;
+}
+.linger-ui-msgs > .linger-ui-mirror,
+.linger-ui-msgs > .linger-ui-mirror-live--solo {
+  width: calc(100% - 36px);
+  margin-left: 36px;
+  margin-right: 0;
+}
+.linger-ui-composer.linger-ui-composer {
+  padding: 12px 16px;
+}
+.linger-ui-msgs .linger-ui-bubble-wrap {
+  max-width: 100%;
+  padding: 10px 14px;
+  border-radius: var(--linger-desktop-panel-radius);
+  line-height: 1.65;
+  box-shadow: none;
+}
+.linger-ui-msgs .linger-ui-msg-row.assistant .linger-ui-bubble-wrap,
+.linger-ui-msgs .linger-ui-msg-row.system .linger-ui-bubble-wrap {
+  background: color-mix(in srgb, var(--linger-ui-text) 5%, var(--linger-ui-main-bg, var(--linger-ui-bg)));
+}
+/* Flat, theme-driven user messages replace the decorative gradient and glow. */
+.linger-ui-msgs .linger-ui-msg-row.user.user .linger-ui-bubble-wrap.linger-ui-bubble-wrap {
+  color: var(--linger-desktop-accent-ink);
+  background: color-mix(in srgb, var(--linger-ui-accent) 19%, var(--linger-ui-main-bg, var(--linger-ui-bg)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--linger-ui-accent) 16%, transparent);
+}
+/* The base bundle forces black ink on these chips with !important. The softer
+ * user surface needs theme ink too; preserve their existing size and behavior.
+ */
+.linger-ui-msgs .linger-ui-msg-row.user .linger-ui-bubble-body :is(.linger-ui-inline-file-chip, .linger-ui-inline-skill-chip) {
+  color: var(--linger-desktop-accent-ink) !important;
+  background: var(--linger-ui-control-bg-hover) !important;
+  border-color: var(--linger-desktop-rule) !important;
+}
+.linger-ui-msgs .linger-ui-msg-meta { gap: 8px; margin-bottom: 5px; }
+.linger-ui-msgs .linger-ui-msg-name { font-weight: 500; }
+.linger-ui-main__header .linger-ui-main__session-title { font-weight: 600; }
+.linger-ui-main__session-info .linger-ui-main__session-branch {
+  border-color: var(--linger-desktop-rule);
+  border-radius: 6px;
+  background: var(--linger-ui-control-bg);
+  font-weight: 400;
+}
+
+/* Code and tables keep their own horizontal scroll instead of widening chat. */
+.linger-ui-msgs .linger-ui-msg-content { min-width: 0; }
+.linger-ui-msgs .linger-ui-bubble-body :is(pre, .linger-ui-code-block) { max-width: 100%; }
+.linger-ui-msgs .linger-ui-code-block-pre { overflow-x: auto; }
+/* The bundled highlighter uses light pigments even in light themes. Mix each
+ * semantic tint with theme text so both light and dark code remain readable.
+ */
+.linger-ui-msgs .hljs,
+.linger-ui-msgs .hljs-punctuation,
+.linger-ui-msgs .hljs-operator,
+.linger-ui-msgs .hljs-params { color: var(--linger-ui-text); }
+.linger-ui-msgs .hljs-keyword,
+.linger-ui-msgs .hljs-literal,
+.linger-ui-msgs .hljs-selector-tag { color: color-mix(in srgb, var(--linger-ui-text) 55%, var(--linger-ui-accent)); }
+.linger-ui-msgs .hljs-string,
+.linger-ui-msgs .hljs-regexp { color: color-mix(in srgb, var(--linger-ui-text) 55%, var(--linger-ui-success)); }
+.linger-ui-msgs .hljs-number,
+.linger-ui-msgs .hljs-variable { color: color-mix(in srgb, var(--linger-ui-text) 55%, var(--linger-ui-warning)); }
+.linger-ui-msgs .hljs-attr,
+.linger-ui-msgs .hljs-title.hljs-title,
+.linger-ui-msgs .hljs-built_in { color: color-mix(in srgb, var(--linger-ui-text) 55%, var(--linger-ui-info-text, var(--linger-ui-accent))); }
+.linger-ui-msgs .hljs-comment { color: color-mix(in srgb, var(--linger-ui-text) 65%, var(--linger-ui-text-muted)); }
+.linger-ui-msgs .linger-ui-code-block-copy,
+.linger-ui-msgs .linger-ui-bubble-toggle.linger-ui-bubble-toggle,
+.linger-ui-msgs .linger-ui-bubble-body a:not(.linger-ui-inline-file-chip) { color: var(--linger-desktop-accent-ink); }
+.linger-ui-msgs .linger-ui-code-block-copy:hover,
+.linger-ui-msgs .linger-ui-bubble-toggle:hover { color: var(--linger-ui-text); }
+/* Copy is a UI action even when its containing shell block is monospace. */
+.linger-ui-msgs .linger-ui-code-block-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  position: relative;
+  min-width: 96px;
+  min-height: 30px;
+  box-sizing: border-box;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--linger-ui-text) 14%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--linger-ui-text) 6%, transparent);
+  color: var(--linger-ui-text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--linger-ui-text) 5%, transparent),
+    0 1px 2px rgb(0 0 0 / 8%);
+  font: 500 12px/1.5 var(--linger-ui-font, "PingFang SC", sans-serif);
+  letter-spacing: .02em;
+  white-space: nowrap;
+  transition: background-color 140ms ease-out, border-color 140ms ease-out,
+    color 140ms ease-out, box-shadow 140ms ease-out, transform 100ms ease-out;
+}
+.linger-ui-msgs .linger-ui-code-block-copy::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='12' height='13' rx='2'/%3E%3Cpath d='M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.linger-ui-msgs .linger-ui-code-block-copy::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+.linger-ui-msgs .linger-ui-code-block-copy:hover {
+  background: color-mix(in srgb, var(--linger-ui-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--linger-ui-accent) 45%, transparent);
+}
+.linger-ui-msgs .linger-ui-code-block-copy:focus-visible {
+  outline: 2px solid var(--linger-ui-accent);
+  outline-offset: 2px;
+}
+.linger-ui-msgs .linger-ui-code-block-copy:active { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) {
+  .linger-ui-msgs .linger-ui-code-block-copy { transition: none; }
+  .linger-ui-msgs .linger-ui-code-block-copy:active { transform: none; }
+}
+.linger-ui-msgs .linger-ui-bubble-body a:not(.linger-ui-inline-file-chip) {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--linger-ui-accent) 65%, var(--linger-ui-text));
+  text-underline-offset: 3px;
+}
+
+/* A quieter composing surface, with the existing editor, attachments and
+ * absolutely positioned send/busy button kept in their original flow.
+ */
+.linger-ui-composer .linger-ui-composer__toolbar { gap: 4px; margin-bottom: 8px; }
+.linger-ui-composer .linger-ui-composer__input-wrap {
+  border-color: var(--linger-desktop-rule);
+  border-radius: var(--linger-desktop-panel-radius);
+  background: color-mix(in srgb, var(--linger-ui-text) 5%, var(--linger-ui-main-bg, var(--linger-ui-bg)));
+  box-shadow: none;
+}
+.linger-ui-composer .linger-ui-composer__input-wrap:focus-within {
+  border-color: color-mix(in srgb, var(--linger-ui-accent) 58%, var(--linger-ui-text) 16%);
+  box-shadow: 0 0 0 2px var(--linger-ui-accent-weak);
+}
+.linger-ui-composer .linger-ui-composer__textarea { padding-right: 56px; }
+.linger-ui-composer .linger-ui-composer__send-inline {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  transition: background-color 160ms ease, opacity 160ms ease, transform 120ms ease;
+}
+.linger-ui-composer .linger-ui-composer__send-inline:hover:not(:disabled) { transform: none; }
+.linger-ui-composer .linger-ui-composer__send-inline:active:not(:disabled) { transform: scale(.96); }
+.linger-ui-composer .linger-ui-composer__send-inline > i { font-size: 18px; font-weight: 400; }
+.linger-ui-composer .linger-ui-composer__send-inline--stopped {
+  opacity: 1;
+  background: var(--linger-ui-accent-weak);
+  color: var(--linger-desktop-accent-ink);
+}
+.linger-ui-composer__stop-feedback {
+  position: absolute;
+  right: 48px;
+  bottom: 15px;
+  max-width: calc(100% - 64px);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--linger-ui-shell-bg, var(--linger-ui-bg));
+  color: var(--linger-ui-text-secondary, var(--linger-ui-text));
+  font-size: 11px;
+  line-height: 18px;
+  pointer-events: none;
+}
+.linger-ui-composer__stop-feedback:empty { display: none; }
+
+/* Match common control corners and focus feedback; do not change hit regions. */
+.base-button.base-button,
+.base-input.base-input,
+.base-select .base-select__trigger,
+.linger-ui-btn-pri.linger-ui-btn-pri,
+.linger-ui-btn-sec.linger-ui-btn-sec { border-radius: var(--linger-desktop-control-radius); }
+.base-select .base-select__dropdown,
+.linger-create-menu.linger-create-menu,
+.linger-ui-sidebar-more-menu.linger-ui-sidebar-more-menu,
+.linger-ui-sidebar-group-menu.linger-ui-sidebar-group-menu,
+.linger-ui-session-ctx-menu.linger-ui-session-ctx-menu,
+.linger-ui-message-context-menu.linger-ui-message-context-menu {
+  border-color: var(--linger-desktop-rule);
+  border-radius: 10px;
+  box-shadow: var(--linger-ui-shadow-md, 0 8px 24px color-mix(in srgb, var(--linger-ui-shell-bg, var(--linger-ui-bg)) 35%, transparent));
+}
+.linger-ui-sidebar .linger-ui-sidebar__search-bar { border-radius: 8px; }
+.linger-ui-sidebar__list .linger-ui-sidebar__item:hover,
+.linger-ui-sidebar__list .linger-ui-sidebar__item:active { transform: none; }
+.linger-ui-sidebar__list .linger-ui-sidebar__item-actions { transition: opacity 140ms ease; }
+.linger-ui-sidebar .linger-ui-sidebar__item-title { font-weight: 500; }
+.linger-ui-sidebar .linger-ui-sidebar__item--unread .linger-ui-sidebar__item-title { font-weight: 600; }
+.linger-ui-sidebar .linger-ui-sidebar__action > i,
+.linger-ui-sidebar .linger-ui-sidebar__toggle > i { font-size: 16px; line-height: 1; }
+.linger-ui-titlebar :is(button, .base-select__trigger):focus-visible,
+.linger-ui-composer button:focus-visible {
+  outline: 2px solid var(--linger-desktop-accent-ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .linger-ui-sidebar .linger-ui-sidebar__new-session,
+  .linger-ui-sidebar__list .linger-ui-sidebar__item-actions,
+  .linger-ui-titlebar :is(.linger-app-mode__select, .linger-ui-titlebar__network) .base-select__trigger,
+  .linger-ui-titlebar .linger-titlebar-settings,
+  .linger-ui-titlebar .linger-ui-status-btn.linger-ui-status-btn,
+  .linger-ui-composer .linger-ui-composer__send-inline { transition: none; }
+  .linger-ui-composer .linger-ui-composer__send-inline:active:not(:disabled) { transform: none; }
+}
+html[data-perf='max'] .linger-ui-sidebar .linger-ui-sidebar__new-session,
+html[data-perf='max'] .linger-ui-sidebar__list .linger-ui-sidebar__item-actions,
+html[data-perf='max'] .linger-ui-titlebar .base-select__trigger,
+html[data-perf='max'] .linger-ui-titlebar .linger-titlebar-settings,
+html[data-perf='max'] .linger-ui-titlebar .linger-ui-status-btn,
+html[data-perf='max'] .linger-ui-composer .linger-ui-composer__send-inline { transition: none; }
+
+/* Desktop's native selects keep their compact size across Chromium and WebKit. */
+select:is(.ac-mode-select, .linger-ui-composer__model-select, [aria-label="回复提醒音音色"]),
+.client-inventory__default > select,
+.linger-ui-decision-overlay__card > .decision-queue-select {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  block-size: 36px;
+  padding-inline: 9px 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%278%27 viewBox=%270 0 12 8%27%3E%3Cpath d=%27M1 1l5 5 5-5%27 fill=%27none%27 stroke=%27%23838da2%27 stroke-width=%271.6%27 stroke-linecap=%27round%27/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  text-overflow: ellipsis;
+}
+.linger-ui-decision-overlay__card > .decision-queue-select {
+  flex: none;
+  inline-size: 100%;
+  margin-block-end: 8px;
+  border: 1px solid var(--linger-ui-border, GrayText);
+  border-radius: 7px;
+  background-color: var(--linger-ui-bg, Canvas);
+  color: var(--linger-ui-text, CanvasText);
+  font: inherit;
+}
+.linger-ui-decision-overlay__card > .decision-queue-select:focus-visible {
+  outline: 2px solid var(--linger-ui-accent, Highlight);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  select:is(.ac-mode-select, .linger-ui-composer__model-select, [aria-label="回复提醒音音色"]),
+  .client-inventory__default > select,
+  .linger-ui-decision-overlay__card > .decision-queue-select {
+    -webkit-appearance: auto;
+    appearance: auto;
+    background-image: none;
+    border: 1px solid ButtonText;
+  }
+}

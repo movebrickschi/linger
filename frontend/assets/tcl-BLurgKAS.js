@@ -1,0 +1,1 @@
+import{bt as e,yt as t}from"./monaco-editor-D3yOdVLr.js";export{t as conf,e as language};

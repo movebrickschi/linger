@@ -1,0 +1,101 @@
+/* 激活入口和运行中的访问限制。 */
+
+.linger-activation-content {
+  display: contents;
+}
+
+.linger-activation-lock {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  z-index: 2147483644; /* Below the Windows window controls. */
+  background: var(--linger-ui-bg, #f6f8fb);
+}
+
+.linger-activation-lock > .linger-ui-shell {
+  width: 100%;
+  height: 100%;
+}
+
+.linger-activation-retry {
+  margin-top: 10px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--linger-ui-border, currentColor);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--linger-ui-control-bg, transparent);
+  cursor: pointer;
+}
+
+.linger-activation-retry:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.linger-ui-access-gate__eyebrow.linger-ui-access-gate__eyebrow,
+.linger-ui-access-gate__public-note.linger-ui-access-gate__public-note,
+.linger-ui-access-gate__account.linger-ui-access-gate__account {
+  display: none;
+}
+
+.linger-ui-access-gate__content.linger-ui-access-gate__content {
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 48px 24px;
+}
+
+.linger-ui-access-gate__notice.linger-ui-access-gate__notice {
+  width: min(100%, 420px);
+  max-width: 420px;
+}
+
+.linger-ui-access-gate__form.linger-ui-access-gate__form {
+  width: 100%;
+  margin-top: 0;
+}
+
+.linger-ui-access-gate__label.linger-ui-access-gate__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.linger-ui-access-gate__message.linger-ui-access-gate__message {
+  min-height: 0;
+}
+
+.linger-ui-access-gate__message.linger-ui-access-gate__message:empty {
+  display: none;
+  margin: 0;
+}
+
+.linger-ui-access-gate__recover.linger-ui-access-gate__recover {
+  margin: 0;
+}
+
+.linger-ui-access-gate__recover-btn.linger-ui-access-gate__recover-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--linger-ui-text-muted);
+  font-size: var(--linger-ui-fs-12);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.linger-ui-access-gate__recover-btn.linger-ui-access-gate__recover-btn:hover:not(:disabled) {
+  color: var(--linger-ui-text);
+}
+
+.linger-ui-access-gate__recover-btn.linger-ui-access-gate__recover-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}

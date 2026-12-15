@@ -1,0 +1,36 @@
+/* ---------------------------------------------------------------------------
+ * linger-toast.css — 通知浮层从右上角挪到右下角（linger 追加，非 linger 原始产物）
+ *
+ * 单独一个文件是这个仓库的既定做法：摘掉 index.html 里那行 <link> 就是完整回滚，
+ * 不用回样式表里挑行。必须排在 style-*.css 之后加载，见 index.html。
+ *
+ * 两条硬约束：
+ *
+ * 1. 特指度。主样式那条是
+ *      .linger-ui-chat-toast__stack[data-v-627446cb]{position:fixed;top:48px;right:14px}
+ *    算 (0,2,0)；裸类名是 (0,1,0)，**无论加载顺序都压不过**——linger-panel.css:15-18
+ *    已经为这条栽过一次（四列栅格静默退回两列）。这个栈是 Teleport 到 <body> 的，
+ *    身上没有可借的祖先类，所以把类名写两遍：同样 (0,2,0)，后加载者胜出，
+ *    而且不必把 scopeId 抄进来（scopeId 跟着重新打包变）。
+ *
+ * 2. 只动位置，不动配色与尺寸。卡片本体那套 --linger-ui-* 变量在 7 套主题下都是对的，
+ *    这里一个色值都不该出现。
+ *
+ * 聊天室的好友 / 群消息通知与 linger 的回复卡共用这一个栈，所以两者一起挪。
+ * 让两种通知一上一下分占两角只会更乱。
+ * ------------------------------------------------------------------------- */
+
+.linger-ui-chat-toast__stack.linger-ui-chat-toast__stack {
+  /* `top` 必须显式解除。只补一个 `bottom` 的话两条同时生效，
+     fixed 元素会被上下同时钉住 —— 栈被拉成整屏高，卡片散落在中间。 */
+  top: auto;
+  bottom: 14px;
+  right: 14px;
+}
+
+/* 进场方向跟着改：原来是「从右上方斜插进来」（translateY 是负的），
+   落到右下角就该从下方浮上来，否则卡片会先往上蹦一下再落回去。
+   离场保持纯水平滑出，不必区分上下。 */
+.linger-ui-chat-toast-enter-from.linger-ui-chat-toast-enter-from {
+  transform: translateX(16px) translateY(4px) scale(0.97);
+}

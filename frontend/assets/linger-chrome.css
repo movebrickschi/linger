@@ -1,0 +1,331 @@
+/* Conversation chrome: a compact header and a retractable explorer.
+ * Keep Vue's elements, handlers, resizing and saved preferences intact.
+ * Loaded after desktop-polish; remove this stylesheet link to revert.
+ */
+.linger-ui-root {
+  --linger-chrome-surface: color-mix(in srgb, var(--linger-ui-main-header-bg) 78%, var(--linger-ui-main-bg));
+  --linger-chrome-hover: color-mix(in srgb, var(--linger-ui-text) 7%, var(--linger-chrome-surface));
+  --linger-chrome-ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+/* The client defines the current workspace; keep it beside the brand.
+ * Environment, transport and app preferences remain in the trailing group. */
+/* AppKit's traffic lights share this row with the navigation in overlay mode. */
+html[data-linger-titlebar="macos"] .linger-ui-titlebar.linger-ui-titlebar {
+  height: 36px;
+  min-height: 36px;
+  padding-left: 88px;
+}
+html[data-linger-titlebar="macos"] .linger-ui-titlebar :is(
+  .linger-app-mode__select .base-select__trigger,
+  .linger-ui-titlebar__network .base-select__trigger,
+  .linger-titlebar-settings,
+  .linger-ui-status-btn.linger-ui-status-btn
+) {
+  height: 28px;
+  min-height: 28px;
+}
+.linger-ui-titlebar .linger-titlebar-settings {
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+}
+html[data-linger-titlebar="macos"] .linger-ui-titlebar .linger-titlebar-settings {
+  width: 28px;
+  padding: 0;
+}
+.linger-ui-titlebar .linger-ui-titlebar__drag {
+  min-width: 0;
+  gap: 12px;
+}
+.linger-ui-titlebar .linger-ui-titlebar__logo {
+  display: block !important;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  object-fit: contain;
+  filter: none;
+}
+.linger-ui-titlebar .linger-client-engine {
+  flex: none;
+  padding-left: 12px;
+  border-left: 0;
+  -webkit-app-region: no-drag;
+}
+.linger-ui-titlebar .linger-client-engine .base-select__trigger {
+  max-width: 180px;
+  color: var(--linger-ui-text);
+}
+.linger-ui-titlebar .linger-client-engine .base-select__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.linger-ui-titlebar .linger-ui-titlebar__brand { display: none; }
+.linger-ui-titlebar .linger-ui-titlebar__version {
+  color: var(--linger-ui-text-muted);
+  font-size: var(--linger-ui-fs-10);
+  white-space: nowrap;
+}
+.linger-ui-titlebar .linger-ui-titlebar__status {
+  margin-left: 0;
+  margin-right: 8px;
+}
+.linger-ui-titlebar .linger-ui-titlebar__network .base-select__trigger {
+  color: var(--linger-ui-text-muted);
+  background: transparent;
+  font-size: var(--linger-ui-fs-10);
+}
+
+@media (max-width: 800px) {
+  .linger-ui-titlebar .linger-ui-titlebar__drag { gap: 8px; }
+  .linger-ui-titlebar .linger-client-engine { padding-left: 8px; }
+  .linger-ui-titlebar .linger-ui-titlebar__actions { gap: 6px; padding-inline: 0; }
+  .linger-ui-titlebar .linger-ui-titlebar__status { margin-right: 0; }
+}
+
+/* Inset the session surface so all four corners remain visible, including
+ * the compact rail. Grid stretch keeps its height within the window. */
+.linger-ui-root > .linger-ui-sidebar {
+  min-height: 0;
+  margin: 8px 0 8px 8px;
+  border: 0;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.linger-ui-main > :is(.linger-ui-main__header, .sl-conversation-head) {
+  flex: none;
+  width: calc(100% - 32px);
+  height: auto;
+  min-height: 64px;
+  margin: 8px 16px 4px;
+  padding: 8px 16px;
+  gap: 12px;
+  border: 0;
+  border-radius: var(--linger-desktop-panel-radius);
+  background: var(--linger-chrome-surface);
+  box-shadow: none;
+}
+.linger-ui-main__header > .linger-ui-main__session-info {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: 18px minmax(0, max-content) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  row-gap: 3px;
+  align-items: center;
+  min-width: 0;
+}
+.linger-ui-main__header .linger-ui-main__session-icon {
+  grid-column: 1;
+  grid-row: 1 / 3;
+}
+.linger-ui-main__header .linger-ui-main__session-title {
+  grid-column: 2 / 4;
+  grid-row: 1;
+  font-size: var(--linger-ui-fs-15);
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: .01em;
+}
+.linger-ui-main__header .linger-ui-main__session-id {
+  grid-column: 2;
+  grid-row: 2;
+  max-width: 180px;
+  color: var(--linger-ui-text-secondary);
+  opacity: .7;
+  line-height: 1.5;
+}
+.linger-ui-main__header .linger-ui-main__session-branch {
+  grid-column: 3;
+  grid-row: 2;
+  max-width: 100%;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  line-height: 1.5;
+  color: var(--linger-ui-text-secondary);
+}
+.linger-ui-main__session-info:not(:has(.linger-ui-main__session-id)) .linger-ui-main__session-branch {
+  grid-column: 2 / 4;
+}
+.linger-ui-main__header > .linger-ui-main__toolbar { gap: 6px; }
+.linger-ui-main__header .linger-ui-main__toolbar-sep { display: none; }
+.linger-ui-main__header .linger-ui-main__tool-btn {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--linger-desktop-control-radius);
+  background: transparent;
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
+}
+.linger-ui-main__header .linger-ui-main__tool-btn:hover:not(:disabled) {
+  background: var(--linger-chrome-hover);
+}
+.linger-ui-main__header .linger-ui-main__tool-btn--stop:hover:not(:disabled),
+.linger-ui-main__header .linger-ui-main__tool-btn--stop.is-confirm {
+  color: var(--linger-ui-danger);
+  background: color-mix(in srgb, var(--linger-ui-danger) 12%, var(--linger-chrome-surface));
+}
+.linger-ui-main__header > .la-toggle {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: 0 0 auto;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--linger-desktop-control-radius);
+  color: var(--linger-desktop-accent-ink);
+  background: color-mix(in srgb, var(--linger-ui-accent) 12%, var(--linger-chrome-surface));
+  font-size: var(--linger-ui-fs-12);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 160ms ease, transform 120ms ease;
+}
+.linger-ui-main__header > .la-toggle:hover:not(:disabled),
+.linger-ui-main__header > .la-toggle[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--linger-ui-accent) 22%, var(--linger-chrome-surface));
+}
+/* Remove the old inset edge below the now independent header. */
+.linger-ui-main > .linger-ui-main__body-wrapper { box-shadow: none; }
+
+/* A closed explorer takes no full-height rail; its single control remains
+ * in the top-right corner. Reserve that space in the conversation header.
+ */
+.linger-ui-root:has(> .linger-ui-file-tree.collapsed) > .linger-ui-main > :is(.linger-ui-main__header, .sl-conversation-head) {
+  width: calc(100% - 80px);
+  margin-right: 64px;
+}
+.linger-ui-root > .linger-ui-file-tree {
+  height: calc(100% - 16px);
+  min-height: 0;
+  margin: 8px 12px 8px 0;
+  border: 0;
+  border-radius: var(--linger-desktop-panel-radius);
+  background: var(--linger-chrome-surface);
+  box-shadow: none;
+  transition: width 220ms var(--linger-chrome-ease), min-width 220ms var(--linger-chrome-ease), flex-basis 220ms var(--linger-chrome-ease);
+}
+.linger-ui-root > .linger-ui-file-tree.collapsed {
+  /* The bundled component sets all three dimensions with !important. */
+  width: 0 !important;
+  min-width: 0 !important;
+  flex-basis: 0 !important;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+  z-index: 11;
+}
+.linger-ui-file-tree > .tree-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 8px;
+  min-height: 64px;
+  padding: 8px !important; /* Vue supplies inline padding in both states. */
+  border: 0;
+  border-radius: var(--linger-desktop-panel-radius) var(--linger-desktop-panel-radius) 0 0;
+  background: transparent;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.linger-ui-file-tree .tree-header__title {
+  flex: 1 0 100%;
+  gap: 6px;
+  min-width: 0;
+  padding-inline: 4px;
+}
+.linger-ui-file-tree .workspace-selector { min-width: 0; }
+.linger-ui-file-tree .workspace-selector > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.linger-ui-file-tree .tree-header__actions { gap: 4px; }
+.linger-ui-file-tree .tree-header__btn {
+  width: 40px !important;
+  height: 40px !important;
+  flex: none;
+  border: 0;
+  border-radius: var(--linger-desktop-control-radius);
+  color: var(--linger-ui-text-secondary);
+  background: transparent;
+  opacity: 1;
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
+}
+.linger-ui-file-tree .tree-header__btn:hover {
+  color: var(--linger-ui-text);
+  background: var(--linger-chrome-hover);
+}
+.linger-ui-file-tree.collapsed > .tree-header {
+  position: absolute;
+  top: 20px;
+  right: 16px;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 !important;
+  border-radius: var(--linger-desktop-control-radius);
+  background: var(--linger-chrome-surface);
+  box-shadow: none;
+}
+.linger-ui-file-tree > .tree-content { padding: 4px 4px 12px; }
+.linger-ui-file-tree > .favorites-panel {
+  margin: 0 8px 8px;
+  border: 0;
+  border-radius: var(--linger-desktop-control-radius);
+  background: transparent;
+  overflow: hidden;
+}
+.linger-ui-file-tree .favorites-header { background: transparent; }
+.linger-ui-file-tree > .tree-resizer-handle:hover,
+.linger-ui-file-tree > .tree-resizer-handle:active { background: transparent; opacity: 1; }
+.linger-ui-file-tree > .tree-resizer-handle::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 28px);
+  left: 2px;
+  width: 3px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--linger-ui-text-muted);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.linger-ui-file-tree > .tree-resizer-handle:hover::after,
+.linger-ui-file-tree.resizing > .tree-resizer-handle::after { opacity: .5; }
+
+.linger-ui-main__header :is(.la-toggle, .linger-ui-main__tool-btn):active:not(:disabled),
+.linger-ui-file-tree .tree-header__btn:active { transform: scale(.96); }
+.linger-ui-main__header :is(.la-toggle, .linger-ui-main__tool-btn):focus-visible,
+.linger-ui-file-tree .tree-header__btn:focus-visible {
+  outline: 2px solid var(--linger-desktop-accent-ink);
+  outline-offset: 3px;
+}
+
+@container (width <= 700px) {
+  .linger-ui-main__header .linger-ui-main__session-branch { grid-column: 2 / 4; }
+}
+@container (width <= 550px) {
+  .linger-ui-main > .linger-ui-main__header { padding-inline: 12px; gap: 6px; }
+  .linger-ui-main__header .linger-ui-main__tool-btn { padding-inline: 10px; }
+  .linger-ui-main__header > .la-toggle { padding-inline: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .linger-ui-root > .linger-ui-file-tree,
+  .linger-ui-main__header :is(.la-toggle, .linger-ui-main__tool-btn),
+  .linger-ui-file-tree :is(.tree-header__btn, .tree-resizer-handle)::after,
+  .linger-ui-file-tree .tree-header__btn { transition: none; }
+  .linger-ui-main__header :is(.la-toggle, .linger-ui-main__tool-btn):active:not(:disabled),
+  .linger-ui-file-tree .tree-header__btn:active { transform: none; }
+}
+html[data-perf='max'] .linger-ui-root > .linger-ui-file-tree,
+html[data-perf='max'] .linger-ui-main__header :is(.la-toggle, .linger-ui-main__tool-btn),
+html[data-perf='max'] .linger-ui-file-tree .tree-header__btn { transition: none; }

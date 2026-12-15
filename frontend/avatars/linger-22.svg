@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="alpaca">
+  <rect width="64" height="64" fill="#cbb9fc"/>
+  <circle cx="32" cy="30" r="24" fill="#fff" opacity=".25"/>
+  <path d="M9 20h6m-3-3v6M49 13h6m-3-3v6" stroke="#fff" stroke-width="1.8" stroke-linecap="round" opacity=".72"/>
+  <ellipse cx="32" cy="52" rx="17" ry="4" fill="#bf8e72" opacity=".22"/>
+  <g style="color:#fff3d4"><path d="m21 32-4-15q1-9 8-3l6 15 8-15q7-6 8 3l-4 15" fill="currentColor"/><path d="M17 30q1-8 9-8 2-7 9-3 8-2 12 11" fill="#fffaf0"/></g>
+  <path d="M14 36c0-8 7-15 18-15s18 7 18 15c0 9-7 14-18 14s-18-5-18-14Z" fill="#fff3d4" stroke="#bf8e72" stroke-width="1.3"/>
+
+  <g style="color:#372d46"><path d="M22 36q3-4 6 0m8 0q3-4 6 0" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="M29 41q3 4 6 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></g>
+  <ellipse cx="20" cy="40" rx="2.5" ry="1.5" fill="#f595ab" opacity=".72"/><ellipse cx="44" cy="40" rx="2.5" ry="1.5" fill="#f595ab" opacity=".72"/>
+  <path d="M51 47q-3-4-5-1t5 6q8-3 5-6-2-2-5 1" fill="#ec719a"/>
+</svg>

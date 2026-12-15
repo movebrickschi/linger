@@ -1,0 +1,233 @@
+/* ---------------------------------------------------------------------------
+ * linger-settings.css — 设置抽屉改成「左侧竖向导航 + 右侧内容区」
+ *
+ * 为什么单独一个文件：`linger-panel.css` 管批量面板与标题栏，`linger-motion.css`
+ * 只准写动效属性（`tools/motion-audit.cjs` 的 SCOPED_FILES 那道职责边界闸，写一个
+ * display 就 FAIL）。这一份是设置抽屉的布局，两边都不属于，单独放着回滚粒度也最小
+ * ——摘掉 index.html 那一行 <link> 就回到横向 tab。
+ *
+ * ── 为什么不用改 JS ────────────────────────────────────────────────────────
+ *
+ * 组件把 tabs 容器和五个页面板平铺在 `.linger-ui-drawer__body` 里，同一时刻只有一页可见
+ * （v-show，其余是 display:none 不占位）：
+ *
+ *     .linger-ui-drawer__body
+ *       ├ div            ← tabs 容器（带 inline style）
+ *       ├ div            ← 当前这一页
+ *       └ div × 4        ← 其余四页，display:none
+ *
+ * 所以 body 一改成 display:flex，行内自然就只剩「导航 + 当前页」两个盒子，两栏布局
+ * 是白捡的，不需要往 DOM 里插任何包裹层。
+ *
+ * ── 三个不写就会踩的点 ──────────────────────────────────────────────────────
+ *
+ * 一、**滑块必须关掉。** `.base-tabs__slider` 的位置是 JS 按横向 translateX + width
+ * 算出来的，竖过来必然错位。选中态改由 .active 自己的底色和 600 字重承担——
+ * 早先还有一根 3px 左侧竖条，全应用去线时一起拿掉了（linger-shape.css Step 4）。
+ *
+ * 二、**tabs 容器带 inline style**（margin-bottom:20px;display:flex;justify-content:
+ * flex-start）。inline 压过一切选择器，所以 margin-bottom 只能用 !important 收掉——
+ * 这是本文件唯一一处 !important，其余全靠特指度。
+ *
+ * 三、**特指度**。主样式里已经有 `.settings-drawer` 那一组钩子规则（width/max-width、
+ * body 与 footer 的 padding），特指度和这里写的一样；靠 index.html 里排在它之后取胜。
+ * 对 `.base-tabs*` 那几条则要压过 Vue scoped 的 `[data-v-b1f2711f]` (0,2,0)，所以统一
+ * 带上 `.linger-ui-drawer.settings-drawer` 前缀凑到 (0,3,0)。改完请跑：
+ *
+ *     node tools/motion-audit.cjs frontend/assets/linger-settings.css
+ * ------------------------------------------------------------------------- */
+
+/* 两栏要放得下 204px 导航 + 够读的内容宽度，比原来的 720px 宽一档。 */
+.linger-ui-drawer.settings-drawer {
+  --linger-settings-title-size: 18px;
+  --linger-settings-text-size: var(--linger-ui-font-size-md, 14px);
+  --linger-settings-action-size: var(--linger-ui-font-size-sm, 13px);
+  --linger-settings-caption-size: var(--linger-ui-font-size-xs, 12px);
+  width: 94%;
+  max-width: 940px;
+}
+
+/* padding 归零，交给两栏各自管；overflow 也交出去，让左右独立滚动。 */
+.linger-ui-drawer.settings-drawer .linger-ui-drawer__body {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* 左栏 = tabs 容器。不给底色也不画线：右栏内容自己的排版就把两栏分开了。
+   边保留 1px 宽只是占位——改成 0 会让右栏左移 1px，透明色则一个像素都不动。 */
+.linger-ui-drawer.settings-drawer .linger-ui-drawer__body > div:first-child {
+  flex: 0 0 204px;
+  align-items: stretch;
+  margin-bottom: 0 !important;
+  padding: 14px 12px;
+  border-right: 1px solid transparent;
+  overflow-y: auto;
+}
+
+/* 药丸横条 → 竖列。外框与底色归左栏，条目自己不再画边。 */
+.linger-ui-drawer.settings-drawer .base-tabs {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+.linger-ui-drawer.settings-drawer .base-tabs__item {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--linger-ui-radius-md, 8px);
+}
+
+.linger-ui-drawer.settings-drawer .base-tabs__item:hover:not(.disabled) {
+  background: var(--linger-ui-surface-hover);
+}
+
+.linger-ui-drawer.settings-drawer .base-tabs__item.active {
+  background: var(--linger-ui-accent-soft);
+  font-weight: 600;
+}
+
+.linger-ui-drawer.settings-drawer .base-tabs__slider {
+  display: none;
+}
+
+/* 右栏 = 当前可见的那一页。v-show 藏起来的仍是 display:none，不受影响。 */
+.linger-ui-drawer.settings-drawer .linger-ui-drawer__body > div:not(:first-child) {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 20px 24px;
+  overflow-y: auto;
+}
+
+/* 账号页直接铺在右栏里，不再另开一层盖住全屏的抽屉。 */
+.linger-ui-drawer.settings-drawer .linger-ui-drawer__body > div.linger-account-host {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.linger-ui-drawer.settings-drawer .linger-account-host .linger-ui-drawer-overlay {
+  position: relative;
+  inset: auto;
+  z-index: 1;
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  justify-content: stretch;
+}
+
+.linger-ui-drawer.settings-drawer .linger-account-host .linger-ui-drawer {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  box-shadow: none;
+  border-left: none;
+  background: transparent;
+}
+
+/* WebKit can size children of button elements to their content width. */
+.settings-drawer .linger-ui-theme-option__swatches,
+.settings-drawer .linger-ui-bg-option__preview {
+  width: 100%;
+}
+
+/* Cursor-only integration: status first, diagnostics and local paths on demand. */
+.linger-account-management-page h2 { margin:0 0 8px; font-size:var(--linger-settings-title-size); }
+.linger-account-management-page .account-management-hint { margin:0 0 20px; max-width:62ch; color:var(--linger-ui-text-muted); font-size:var(--linger-settings-action-size); line-height:1.7; }
+.linger-account-management-page .account-management-row { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:16px 0; border-bottom:1px solid var(--linger-ui-border); }
+.linger-account-management-page .account-management-identity { display:flex; flex:1; min-width:0; flex-direction:column; gap:5px; }
+.linger-account-management-page strong { font-size:var(--linger-settings-text-size); overflow-wrap:anywhere; }
+.linger-account-management-page .account-management-identity span { color:var(--linger-ui-text-muted); font-size:var(--linger-settings-caption-size); }
+.linger-account-management-page button { border:1px solid var(--linger-ui-border); border-radius:8px; background:transparent; padding:7px 12px; color:var(--linger-ui-text); font:inherit; font-size:var(--linger-settings-action-size); cursor:pointer; }
+.linger-account-management-page button:hover:not(:disabled) { background:var(--linger-ui-surface-hover); }
+.linger-account-management-page button:disabled { opacity:.5; cursor:default; }
+.linger-account-management-page button:focus-visible { outline:2px solid var(--linger-ui-accent); outline-offset:2px; }
+.linger-account-management-page .account-management-delete { color:var(--linger-ui-danger,#cf4653); }
+.linger-account-management-page .account-management-confirm { flex-basis:100%; padding:12px; border-radius:8px; background:var(--linger-ui-surface-hover); }
+.linger-account-management-page .account-management-confirm p { margin:0 0 12px; font-size:var(--linger-settings-action-size); line-height:1.6; overflow-wrap:anywhere; }
+.linger-account-management-page .account-management-confirm button + button { margin-left:8px; }
+.linger-account-management-page .account-management-error { color:var(--linger-ui-danger,#cf4653); font-size:13px; }
+.linger-account-management-page .account-management-status, .linger-account-management-page .account-management-empty { color:var(--linger-ui-text-muted); font-size:var(--linger-settings-action-size); }
+
+.linger-cursor-settings { color: var(--linger-ui-text); }
+.linger-cursor-settings__header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+.linger-cursor-settings__icon {
+  width: 32px; height: 32px; flex: 0 0 auto; background: currentColor;
+  mask: url('/assets/client-icons/cursor.svg') center / contain no-repeat;
+  -webkit-mask: url('/assets/client-icons/cursor.svg') center / contain no-repeat;
+}
+.linger-cursor-settings__header h2 { margin: 0 0 4px; font-size: var(--linger-settings-title-size); font-weight: 600; }
+.linger-cursor-settings__header p { margin: 0; color: var(--linger-ui-text-secondary); font-size: var(--linger-ui-fs-13); }
+:is(.linger-cursor-settings .linger-settings-details, .linger-history-storage) { min-width: 0; }
+:is(.linger-cursor-settings .linger-settings-details, .linger-history-storage) > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 36px; cursor: pointer; list-style: none; font-size: var(--linger-ui-fs-13);
+  color: var(--linger-ui-text-secondary); border-radius: 6px;
+}
+:is(.linger-cursor-settings .linger-settings-details, .linger-history-storage) > summary::-webkit-details-marker { display: none; }
+:is(.linger-cursor-settings .linger-settings-details, .linger-history-storage) > summary:hover { color: var(--linger-ui-text); }
+:is(.linger-cursor-settings .linger-settings-details, .linger-history-storage) > summary:focus-visible,
+.linger-cursor-settings input:focus-visible {
+  outline: 2px solid var(--linger-ui-accent); outline-offset: 3px;
+}
+:is(.linger-cursor-settings .linger-settings-details, .linger-history-storage) > summary i { font-size: 18px; transition: transform 160ms ease-out; }
+:is(.linger-cursor-settings .linger-settings-details, .linger-history-storage)[open] > summary i { transform: rotate(180deg); }
+.linger-cursor-settings .linger-settings-details__body { padding: 8px 0 12px; min-width: 0; overflow-wrap: anywhere; }
+.linger-history-storage { margin-bottom: 16px; border-bottom: 1px solid var(--linger-ui-border); }
+.linger-history-storage > summary { min-height: 42px; padding: 0 4px; }
+.linger-history-storage > .linger-settings-details__body { padding: 8px 4px 0; min-width: 0; }
+
+.linger-cursor-settings .linger-cursor-paths { padding: 8px 12px; margin-bottom: 24px; background: var(--linger-ui-control-bg); border-radius: 8px; }
+.linger-cursor-settings .linger-cursor-paths > summary { color: var(--linger-ui-text); font-weight: 500; }
+.linger-cursor-settings .linger-cursor-path-row { display: flex; align-items: flex-start; gap: 8px; }
+.linger-cursor-settings .linger-cursor-path-row > div:first-child { flex: 1 1 auto; min-width: 0; }
+.linger-cursor-settings .linger-cursor-path-row > div:last-child { flex: 0 0 auto; flex-wrap: wrap; }
+.linger-cursor-settings .linger-cursor-bridge,
+.linger-cursor-settings .linger-cursor-retry,
+.linger-cursor-settings .linger-cursor-session { padding: 16px 0; border-bottom: 1px solid var(--linger-ui-border); }
+.linger-cursor-settings .linger-cursor-bridge { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }
+.linger-cursor-settings .linger-cursor-bridge__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.linger-cursor-settings .linger-cursor-retry,
+.linger-cursor-settings .linger-cursor-session__row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.linger-cursor-settings .linger-cursor-retry > div:first-child,
+.linger-cursor-settings .linger-cursor-session__row > div:first-child { align-items: flex-start; flex: 1; min-width: 0; }
+.linger-cursor-settings .linger-cursor-retry > div:first-child > i,
+.linger-cursor-settings .linger-cursor-session__row > div:first-child > i { margin-top: 3px; flex: 0 0 auto; }
+.linger-cursor-settings .linger-cursor-retry > div:last-child,
+.linger-cursor-settings .linger-cursor-session__row > div:last-child { flex-wrap: wrap; justify-content: flex-end; max-width: 50%; }
+.linger-cursor-settings .linger-patch-diagnostics .linger-settings-details__body {
+  font-size: var(--linger-ui-fs-12); line-height: 1.65; overflow-wrap: anywhere; word-break: break-word;
+}
+.linger-cursor-settings .linger-cursor-session > .linger-settings-details { margin: 12px 0 0 24px; }
+.linger-cursor-settings .linger-cursor-advanced { display: flex; flex-direction: column; gap: 12px; }
+.linger-cursor-settings .linger-cursor-advanced label { font-weight: 400; font-size: var(--linger-ui-fs-12); margin: 0; }
+@media (max-width: 760px) {
+  .linger-ui-drawer.settings-drawer .linger-ui-drawer__body > div:first-child { flex-basis: 154px; padding: 12px 8px; }
+  .linger-ui-drawer.settings-drawer .linger-ui-drawer__body > div.linger-cursor-settings { padding: 20px 16px; }
+  .linger-cursor-settings .linger-cursor-path-row,
+  .linger-cursor-settings .linger-cursor-retry,
+  .linger-cursor-settings .linger-cursor-session__row { flex-direction: column; gap: 8px; }
+  .linger-cursor-settings .linger-cursor-retry > div:last-child,
+  .linger-cursor-settings .linger-cursor-session__row > div:last-child { max-width: 100%; justify-content: flex-start; margin-left: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.linger-cursor-settings .linger-settings-details, .linger-history-storage) > summary i { transition: none; }
+}
+
+.linger-cursor-settings .linger-cursor-preferences { margin-bottom: 20px; }
+.linger-cursor-settings .linger-cursor-troubleshooting { margin-top: 20px; }
+.linger-cursor-settings .linger-cursor-preferences .linger-ui-form-group:last-child,
+.linger-cursor-settings .linger-cursor-troubleshooting .linger-ui-form-group:last-child { margin-bottom: 0; }

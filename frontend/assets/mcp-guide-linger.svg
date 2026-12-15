@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1116" height="220" viewBox="0 0 1116 220">
+  <rect x="36" y="36" width="1044" height="148" rx="32" fill="#1e2129"/>
+  <path d="M66 51H1048M66 175H1048" stroke="#2b2e38" stroke-width="2"/>
+  <circle cx="98" cy="106" r="32" fill="#2a2e38"/>
+  <g font-family="Segoe UI, sans-serif">
+    <text x="98" y="116" text-anchor="middle" font-size="25" fill="#8793a8">L</text>
+    <text x="149" y="102" font-size="26" font-weight="600" fill="#c0d5f3">linger</text>
+    <text x="149" y="139" font-size="24" font-weight="600" fill="#8793a8">1 tools enabled</text>
+  </g>
+  <circle cx="122" cy="130" r="10" fill="#74c991" stroke="#1e2129" stroke-width="4"/>
+  <path d="m335 128 5-5 5 5m-10 6 5 5 5-5" fill="none" stroke="#68778d" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="988" y="92" width="60" height="36" rx="18" fill="#8bd18a"/>
+  <circle cx="1030" cy="110" r="14" fill="#fff"/>
+</svg>

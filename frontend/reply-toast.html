@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<!-- [linger-reply-toast] 右下角「回复到了」弹框窗口的页面。
+     独立小页面，不引用主包任何 chunk：状态（卡片列表、倒计时、悬停）全在 Rust 侧
+     （src-tauri/src/reply_toast.rs），这里只按 Rust eval 进来的整份列表重画，并把
+     加载完 / 悬停 / 点卡 / 点 × 四件事经 __TAURI_INTERNALS__.invoke 报回去。
+     长相照 Windows 11 的 toast：窗口本体是亚克力（Rust 侧 Effect::Acrylic + DWM 圆角），
+     这里画的卡片底是半透明的主题色，毛玻璃从底下透出来。
+     尺寸常量（卡 400×140，窗口 = n 张卡，无留白）与 reply_toast.rs 逐字对应，两边要一起改。
+     方案见 docs/plans/2026-09-07-pc-reply-popup-window.md -->
+<html lang="zh-CN" data-dark="false">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/assets/linger-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Linger 提醒</title>
+    <style>
+      :root {
+        /* 由 render() 按主题写入：`r, g, b` 三元组，供 rgba() 拼半透明底。 */
+        --bg-rgb: 246, 248, 251;
+        --fg-rgb: 20, 32, 51;
+        --surface-alpha: 0.86;
+        --surface-alpha-hover: 0.94;
+        --border: rgba(20, 32, 51, 0.12);
+        --divider: rgba(20, 32, 51, 0.1);
+        --highlight: rgba(255, 255, 255, 0.55);
+        --icon-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+        --close-hover-bg: rgba(20, 32, 51, 0.1);
+      }
+      html[data-dark="true"] {
+        --surface-alpha: 0.8;
+        --surface-alpha-hover: 0.9;
+        --border: rgba(255, 255, 255, 0.14);
+        --divider: rgba(255, 255, 255, 0.1);
+        --highlight: rgba(255, 255, 255, 0.09);
+        --icon-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+        --close-hover-bg: rgba(255, 255, 255, 0.14);
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+        overflow: hidden;
+      }
+      body {
+        font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+        color: rgb(var(--fg-rgb));
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+        -webkit-user-select: none;
+        cursor: default;
+      }
+      /* 栈 = 窗口。边框与顶部高光都用 inset 阴影画，不占布局，窗口高度恰好 = n × 140。
+         圆角 8px 与 DWM 的 DWMWCP_ROUND 同值，页面的边框才会贴着系统裁出来的圆角走。 */
+      .stack {
+        position: relative;
+        width: 400px;
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: inset 0 0 0 1px var(--border), inset 0 1px 0 var(--highlight);
+      }
+      .card {
+        position: relative;
+        box-sizing: border-box;
+        display: flex;
+        gap: 14px;
+        width: 400px;
+        height: 140px;
+        padding: 18px 18px 16px 18px;
+        background: linear-gradient(
+          180deg,
+          rgba(var(--bg-rgb), var(--surface-alpha)) 0%,
+          rgba(var(--bg-rgb), calc(var(--surface-alpha) - 0.06)) 100%
+        );
+        color: rgb(var(--fg-rgb));
+        cursor: pointer;
+        animation: card-in 180ms ease-out;
+      }
+      .card + .card {
+        box-shadow: inset 0 1px 0 var(--divider);
+      }
+      .card:hover {
+        background: rgba(var(--bg-rgb), var(--surface-alpha-hover));
+      }
+      .card__icon {
+        flex: 0 0 auto;
+        width: 40px;
+        height: 40px;
+        margin-top: 2px;
+        border-radius: 10px;
+        box-shadow: var(--icon-shadow);
+        pointer-events: none;
+      }
+      .card__text {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding-right: 22px;
+      }
+      .card__title {
+        font-size: 15px;
+        line-height: 22px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .card__body {
+        margin-top: 3px;
+        font-size: 13.5px;
+        line-height: 19px;
+        opacity: 0.88;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        word-break: break-word;
+      }
+      .card__meta {
+        margin-top: 6px;
+        font-size: 12px;
+        line-height: 16px;
+        opacity: 0.62;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .card__close {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: inherit;
+        font: 18px/26px inherit;
+        text-align: center;
+        opacity: 0.38;
+        cursor: pointer;
+      }
+      .card:hover .card__close {
+        opacity: 0.8;
+      }
+      .card__close:hover {
+        opacity: 1;
+        background: var(--close-hover-bg);
+      }
+      @keyframes card-in {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .card {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stack" id="stack" aria-live="polite"></div>
+    <script>
+      (function () {
+        'use strict';
+        var stack = document.getElementById('stack');
+
+        function invoke(cmd, args) {
+          var internals = window.__TAURI_INTERNALS__;
+          if (!internals || typeof internals.invoke !== 'function') {
+            return Promise.resolve(null);
+          }
+          return Promise.resolve(internals.invoke(cmd, args || {})).catch(function () {});
+        }
+
+        function pad2(n) {
+          return (n < 10 ? '0' : '') + n;
+        }
+
+        function clock(ts) {
+          var date = new Date(Number(ts) || Date.now());
+          return pad2(date.getHours()) + ':' + pad2(date.getMinutes());
+        }
+
+        // `#rrggbb` → `r, g, b`，给 CSS 的 rgba() 拼半透明底用。认不出就返回 null，保留默认值。
+        function rgbTriplet(hex) {
+          var m = /^#([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+          if (!m) return null;
+          var n = parseInt(m[1], 16);
+          return [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(', ');
+        }
+
+        // 一律 textContent：正文来自 agent 的回复原文，不能当 HTML 解释。
+        function el(tag, cls, text) {
+          var node = document.createElement(tag);
+          node.className = cls;
+          if (text != null) node.textContent = text;
+          return node;
+        }
+
+        function buildCard(card) {
+          var node = el('div', 'card');
+          node.dataset.id = String(card.id);
+          node.dataset.sessionId = card.sessionId || '';
+          node.setAttribute('role', 'button');
+          node.setAttribute('aria-label', '打开会话 ' + (card.title || card.sessionId || ''));
+
+          var icon = document.createElement('img');
+          icon.className = 'card__icon';
+          icon.src = '/assets/linger-icon.png';
+          icon.alt = '';
+          icon.draggable = false;
+          node.appendChild(icon);
+
+          var text = el('div', 'card__text');
+          text.appendChild(el('div', 'card__title', card.title || card.sessionId || ''));
+          text.appendChild(el('div', 'card__body', card.body || ''));
+          var meta = ['Linger'];
+          if (card.workspaceTail) meta.push(card.workspaceTail);
+          meta.push(clock(card.ts));
+          text.appendChild(el('div', 'card__meta', meta.join(' · ')));
+          node.appendChild(text);
+
+          var close = el('button', 'card__close', '×');
+          close.type = 'button';
+          close.title = '关闭';
+          close.setAttribute('aria-label', '关闭');
+          // 先于卡片的 click 处理：点 × 只关这一张，不能顺带把会话打开。
+          close.addEventListener('click', function (event) {
+            event.stopPropagation();
+            invoke('reply_toast_close', { id: card.id });
+          });
+          node.appendChild(close);
+          node.addEventListener('click', function () {
+            invoke('reply_toast_open', { id: card.id });
+          });
+          return node;
+        }
+
+        // 整份重画，但同一张卡（同 id）复用旧节点：否则每来一张新卡，已有的卡都会重放一次进场动画。
+        function render(payload) {
+          payload = payload || {};
+          var theme = payload.theme || {};
+          var root = document.documentElement;
+          var bg = rgbTriplet(theme.bg);
+          var fg = rgbTriplet(theme.fg);
+          if (bg) root.style.setProperty('--bg-rgb', bg);
+          if (fg) root.style.setProperty('--fg-rgb', fg);
+          root.dataset.dark = theme.dark ? 'true' : 'false';
+
+          var existing = {};
+          Array.prototype.forEach.call(stack.querySelectorAll('.card'), function (node) {
+            existing[node.dataset.id] = node;
+          });
+          var cards = Array.isArray(payload.cards) ? payload.cards : [];
+          var next = cards.map(function (card) {
+            return existing[String(card.id)] || buildCard(card);
+          });
+          stack.replaceChildren.apply(stack, next);
+        }
+
+        stack.addEventListener('pointerenter', function () {
+          invoke('reply_toast_hover', { hovered: true });
+        });
+        stack.addEventListener('pointerleave', function () {
+          invoke('reply_toast_hover', { hovered: false });
+        });
+        document.addEventListener('contextmenu', function (event) {
+          event.preventDefault();
+        });
+
+        window.__lingerToast = { render: render };
+        invoke('reply_toast_ready');
+      })();
+    </script>
+  </body>
+</html>

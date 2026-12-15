@@ -1,0 +1,130 @@
+/* Windows-only single-row chrome. The controls live outside Vue so activation,
+ * reloads and AppShell replacement cannot remove the close/drag affordances. */
+html[data-linger-titlebar="windows"] .linger-ui-titlebar.linger-ui-titlebar {
+  height: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 0 150px 0 14px;
+  user-select: none;
+}
+html[data-linger-titlebar="windows"] .linger-ui-titlebar,
+html[data-linger-titlebar="windows"] .linger-ui-titlebar * {
+  -webkit-app-region: no-drag;
+}
+html[data-linger-titlebar="windows"] .linger-ui-titlebar__actions {
+  flex: none;
+  margin-left: auto;
+  padding-inline: 6px 0;
+}
+html[data-linger-titlebar="windows"] .linger-ui-titlebar__drag { flex: 1 1 auto; }
+html[data-linger-titlebar="windows"] .linger-ui-titlebar__logo {
+  width: 24px;
+  height: 24px;
+}
+html[data-linger-titlebar="windows"] .linger-ui-titlebar :is(
+  .base-select__trigger,
+  .linger-titlebar-settings,
+  .linger-ui-status-btn.linger-ui-status-btn
+) {
+  height: 30px;
+  min-height: 30px;
+}
+html[data-linger-titlebar="windows"] .linger-ui-titlebar .linger-titlebar-settings {
+  width: 32px;
+  padding: 0;
+}
+/* Keep the settings close action below the independent window controls.
+ * Shrink the drawer as well so its Save/Cancel footer stays inside the window. */
+html[data-linger-titlebar="windows"] .linger-ui-drawer.settings-drawer {
+  margin-top: 44px;
+  height: calc(100% - 44px);
+}
+.linger-windows-fallback,
+.linger-windows-controls,
+.linger-windows-chrome-error { display: none; }
+html[data-linger-titlebar="windows"] .linger-windows-fallback:not([hidden]) {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2147483645;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 150px 0 14px;
+  box-sizing: border-box;
+  background: var(--linger-ui-titlebar-bg, #f6f8fb);
+  color: var(--linger-ui-text, #142033);
+  font: 13px/1 var(--linger-ui-font, "PingFang SC", sans-serif);
+  user-select: none;
+}
+.linger-windows-fallback img { width: 24px; height: 24px; pointer-events: none; }
+html[data-linger-titlebar="windows"] .linger-windows-controls {
+  position: fixed;
+  inset: 0 0 auto auto;
+  /* Window controls must remain above full-window drawers and dialog scrims. */
+  z-index: 2147483646;
+  display: flex;
+  height: 44px;
+  color: var(--linger-ui-text, #142033);
+  -webkit-app-region: no-drag;
+}
+.linger-windows-controls > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 46px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  cursor: default;
+  box-shadow: none;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+.linger-windows-controls > button:hover {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.linger-windows-controls > button:active {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.linger-windows-controls > button[data-window-action="close"]:is(:hover, :active) {
+  background: #c42b1c;
+  color: #fff;
+}
+.linger-windows-controls > button:focus-visible {
+  outline: 2px solid var(--linger-ui-accent, #4f8cff);
+  outline-offset: -4px;
+}
+.linger-windows-controls svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  pointer-events: none;
+}
+.linger-windows-controls .linger-window-restore,
+.linger-windows-controls[data-maximized="true"] .linger-window-maximize { display: none; }
+.linger-windows-controls[data-maximized="true"] .linger-window-restore { display: block; }
+html[data-linger-titlebar="windows"] .linger-windows-chrome-error:not([hidden]) {
+  position: fixed;
+  top: 50px;
+  right: 12px;
+  z-index: 2147483647;
+  display: block;
+  max-width: min(320px, calc(100vw - 24px));
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--linger-desktop-rule, #999);
+  border-radius: 7px;
+  background: var(--linger-ui-titlebar-bg, #f6f8fb);
+  color: var(--linger-ui-text, #142033);
+  font: 13px/1.5 var(--linger-ui-font, "PingFang SC", sans-serif);
+}
+@media (prefers-reduced-motion: reduce) {
+  .linger-windows-controls > button { transition: none; }
+}

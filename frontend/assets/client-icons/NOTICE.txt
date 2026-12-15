@@ -1,0 +1,8 @@
+Client icons from Lobe Icons (@lobehub/icons-static-svg 1.99.0).
+Upstream: https://github.com/lobehub/lobe-icons
+Package: https://www.npmjs.com/package/@lobehub/icons-static-svg/v/1.99.0
+License: MIT (see LICENSE in this directory).
+
+Original SVG files: cursor.svg, grok.svg, openai.svg, claude-color.svg,
+antigravity-color.svg, kiro-color.svg.
+Client names and marks belong to their respective owners.

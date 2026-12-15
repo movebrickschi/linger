@@ -1,0 +1,82 @@
+/* ---------------------------------------------------------------------------
+ * perf-override.css — 桌面端渲染性能补丁（linger 追加，非 linger 原始产物）
+ *
+ * 背景：实测空闲状态下 WebView2 渲染进程 ~15% CPU、GPU 进程 ~21% CPU，说明合成器
+ * 从不进入空闲。根因是 style-*.css 里若干 `infinite` 动画作用在**触发重绘**的属性上
+ * （box-shadow / filter: drop-shadow / background-position）。这类属性无法只走 GPU
+ * 合成，每一帧都要重新光栅化；叠加 24 处 backdrop-filter 后，血量进一步放大：
+ * 模糊区域下方内容每帧变化 → 模糊区域每帧重算。
+ *
+ * 结果就是"点击/拖窗口都延迟"——输入事件与窗口重绘都排在这些每帧光栅化后面。
+ *
+ * 本文件只关掉重绘型的常驻动画，保留纯 transform/opacity 动画（这些走 GPU 合成，
+ * 几乎免费：spin / float / 各类 shimmer / typing dot 等全部保留）。
+ * 元素的静态样式不受影响，布局与配色不变。
+ *
+ * 审计口径：对 style-*.css 里 60 条 `infinite` 规则逐条解析其 @keyframes 的动画属性，
+ * 只有 transform/opacity 的判为合成型（51 条，保留），其余判为重绘型（9 条，见下）。
+ * ------------------------------------------------------------------------- */
+
+/* --- 重绘型常驻动画：box-shadow -------------------------------------------- */
+
+/* 打字气泡呼吸（box-shadow） */
+.linger-ui-typing-bubble[data-v-969f6f51] {
+  animation: none !important;
+}
+
+/* 聊天室悬浮球 / 工具栏球的 ping 光环（box-shadow 扩散 + opacity） */
+.chatroom-fab--toolbar .chatroom-fab__ping[data-v-48ecac40],
+.chatroom-fab--fab .chatroom-fab__ping[data-v-48ecac40] {
+  animation: none !important;
+}
+
+/* 口令徽标发光（box-shadow） */
+.passphrase-badge[data-v-0aca8151] {
+  animation: none !important;
+}
+
+/* 概览卡 / Cursor 管理卡的脉冲发光（box-shadow） */
+.ovm-card__pulse[data-v-ba351e57],
+.cursor-mng__ovm-pulse[data-v-caa246d1] {
+  animation: none !important;
+}
+
+/* 侧栏页签角标脉冲（box-shadow + transform） */
+.chatroom-sidebar__tab-badge[data-v-31dd1218] {
+  animation: none !important;
+}
+
+/* --- 重绘型常驻动画：filter -------------------------------------------------
+ * drop-shadow/saturate/contrast 动画是这批里最贵的：每帧都要对元素做一次滤镜
+ * 光栅化，而且未读态下常驻运行。静态 filter 保留（只是不再逐帧变化）。 */
+
+.chatroom-fab--toolbar.chatroom-fab--has-unread .chatroom-fab__img--toolbar[data-v-48ecac40],
+.chatroom-fab--fab.chatroom-fab--has-unread .chatroom-fab__img[data-v-48ecac40] {
+  animation: none !important;
+}
+
+/* --- 重绘型常驻动画：background-position ------------------------------------
+ * 输入区跑马灯的渐变流动。滚动本体（transform）保留，只停掉渐变流动。 */
+
+.linger-ui-marquee-text[data-v-07dfa716] {
+  animation: none !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * 兜底档：仍然卡时启用（把 index.html 的 <html> 改成 <html data-perf="max">）
+ *
+ * backdrop-filter 在 WebView2 上单价很高，且模糊区域下方任何变化都会触发重算。
+ * 关掉后毛玻璃变成纯半透明底色，观感偏"平"，但布局与配色不变。
+ * ------------------------------------------------------------------------- */
+
+html[data-perf='max'] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 兜底档同时停掉所有无限动画（含 transform/opacity 类），换取彻底的空闲静止 */
+html[data-perf='max'] *,
+html[data-perf='max'] *::before,
+html[data-perf='max'] *::after {
+  animation-iteration-count: 1 !important;
+}
