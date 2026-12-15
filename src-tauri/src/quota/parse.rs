@@ -1,6 +1,6 @@
 //! 把 `GET https://cursor.com/api/usage-summary` 收成界面用的几个数。
 //!
-//! 字段名以 `docs/plans/fixtures/usage-summary.json` 为准。缺百分比时不编造 0。
+//! 字段名以 `tools/fixtures/synthetic-usage-summary.json` 为准。缺百分比时不编造 0。
 //! Grok CLI 账户额度来自 `billing?format=credits`：`creditUsagePercent` 已是 0–100，
 //! 不用 `productUsage` 里的百分比顶上。新周期一开始接口会拿掉这个字段，只留周期，
 //! 那种成功响应按 0% 计。
@@ -298,7 +298,7 @@ mod tests {
 
     fn fixture() -> Value {
         serde_json::from_str(include_str!(
-            "../../../docs/plans/fixtures/usage-summary.json"
+            "../../../tools/fixtures/synthetic-usage-summary.json"
         ))
         .unwrap()
     }
@@ -307,19 +307,19 @@ mod tests {
     fn fixture_percent_is_rounded_total() {
         let parsed = parse_usage_summary(&fixture()).unwrap();
         assert_eq!(parsed.plan.as_deref(), Some("pro"));
-        assert_eq!(parsed.used, Some(1466));
-        assert_eq!(parsed.limit, Some(2000));
+        assert_eq!(parsed.used, Some(73));
+        assert_eq!(parsed.limit, Some(100));
         assert_eq!(parsed.percent, Some(73));
         assert_eq!(parsed.auto_percent, Some(41));
         assert_eq!(parsed.api_percent, Some(100));
-        assert_eq!(parsed.on_demand_used, Some(2065));
+        assert_eq!(parsed.on_demand_used, Some(20));
         assert_eq!(
             parsed.cycle_start.as_deref(),
-            Some("2026-08-25T00:00:00.000Z")
+            Some("2000-01-01T00:00:00.000Z")
         );
         assert_eq!(
             parsed.cycle_end.as_deref(),
-            Some("2026-09-25T00:00:00.000Z")
+            Some("2000-02-01T00:00:00.000Z")
         );
     }
 

@@ -1,0 +1,30 @@
+{
+  "billingCycleStart": "2000-01-01T00:00:00.000Z",
+  "billingCycleEnd": "2000-02-01T00:00:00.000Z",
+  "membershipType": "pro",
+  "limitType": "user",
+  "isUnlimited": false,
+  "individualUsage": {
+    "plan": {
+      "enabled": true,
+      "used": 73,
+      "limit": 100,
+      "remaining": 27,
+      "breakdown": {
+        "included": 73,
+        "bonus": 0,
+        "total": 73
+      },
+      "autoPercentUsed": 40.5,
+      "apiPercentUsed": 100,
+      "totalPercentUsed": 73.3
+    },
+    "onDemand": {
+      "enabled": true,
+      "used": 20,
+      "limit": null,
+      "remaining": null
+    }
+  },
+  "teamUsage": {}
+}
